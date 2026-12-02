@@ -88,3 +88,12 @@ begin
 end;
 $$;
 revoke all on function reader.save_media(text, text) from public, anon, authenticated;
+
+-- Chunked transfer: large answers are stored here and read back in pieces.
+create table if not exists reader.blobs (
+  id text primary key check (id ~ '^[a-z0-9]{12,40}$'),
+  data text not null,
+  created_at timestamptz not null default now()
+);
+revoke all on reader.blobs from public, anon, authenticated;
+-- See reader.fetch_page_to, reader.fetch_image_to and reader.chunk in the live project.

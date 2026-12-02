@@ -166,13 +166,20 @@ async function sql(query){
   const res=await K.mcp.callTool('Supabase','execute_sql',{project_id:PROJECT,query},{cache:false});
   const p=res.payload;let txt=typeof p==='string'?p:(p&&typeof p.result==='string'?p.result:'');
   if(!txt)txt=(res.content||[]).map(c=>c.text||'').join('');
-  const m=txt.match(/<untrusted-data-([\w-]+)>\s*([\s\S]*?)\s*<\/untrusted-data-\1>/);
+  const m=txt.match(/<untrusted-data-([\w-]+)>\s*([\[{][\s\S]*?)\s*<\/untrusted-data-\1>/);
   const rows=JSON.parse(m?m[2]:txt);
   const r=rows[0]&&rows[0].r;return typeof r==='string'?JSON.parse(r):r;
 }
 function safeUrl(u){const x=new URL(u);if(!/^https?:$/.test(x.protocol))throw {message:'Use a web address starting with http or https.'};const s=x.href;if(/[$\s'\\]/.test(s))throw {message:'That address has characters I can’t read.'};return s}
-async function fetchPage(u){const s=safeUrl(u),t='q'+Math.random().toString(36).slice(2,8);return sql(`select reader.fetch_page($${t}$${s}$${t}$) as r`)}
-async function fetchImage(u){const s=safeUrl(u),t='q'+Math.random().toString(36).slice(2,8);return sql(`select reader.fetch_image($${t}$${s}$${t}$) as r`)}
+async function fetchBig(fn,field,u){
+  const s=safeUrl(u),t='q'+Math.random().toString(36).slice(2,8);const cid=(Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,'').slice(0,24);
+  const meta=await sql(`select reader.${fn}('${cid}', $${t}$${s}$${t}$) as r`);if(!meta||!meta.ok||!meta.len)return meta?{...meta,[field]:''}:meta;
+  let data='';for(let off=1;off<=meta.len;off+=24000){const part=await sql(`select reader.chunk('${cid}', ${off}, 24000) as r`);data+=(part&&part.d)||''}
+  return {...meta,[field]:data};
+}
+async function fetchPage(u){return fetchBig('fetch_page_to','html',u)}
+async function fetchImage(u){return fetchBig('fetch_image_to','b64',u)}
+
 function sampleMsg(e){return ({not_granted:'Allow this page to use Claude to write for you.',rate_limited:'Claude is busy or you hit a usage limit. Try again in a bit.',invalid_json:'The answer came back garbled. Try again.',refused:'Claude declined that one. Try different wording.',session_expired:'Please sign in to Claude again.',sampling_disabled:'Claude writing isn’t available on this account.'})[e?.code]||'Something went wrong. Try again.'}
 async function ask(prompt,opts={}){if(!K.sample)throw {code:'not_granted'};return K.sample.json(prompt,{modelTier:'default',...opts})}
 
@@ -224,27 +231,27 @@ async function syncBuffer(manual,extra){
 async function importPending(){
   if(S.importing||!K.mcp)return;const todo=S.brands.filter(b=>Array.isArray(b.pendingImages)&&b.pendingImages.length);if(!todo.length)return;S.importing=true;
   try{for(const b of todo){const left=[];let logo=b.logo,n=0;toast(`Adding brand images for ${b.name}…`,20000);
-    for(let k=0;k<b.pendingImages.length;k++){const it=b.pendingImages[k];try{if(it.kind==='logo'){const g=await grabImage(it.url,500,true);if(g){logo=g.data;n++}else left.push(it)}else{const g=await grabImage(it.url,1080,false);if(g){await put('images',{id:it.id,brandId:b.id,kind:it.kind||'photo',name:it.name||'',data:g.data,createdAt:Date.now()});n++}else left.push(it)}}catch(e){left.push(it);if(e&&['server_not_connected','needs_reauth','not_in_manifest','approval_required'].includes(e.code)){left.push(...b.pendingImages.slice(k+1));break}}}
-    const cur=S.brands.find(x=>x.id===b.id)||b;await put('brands',{...cur,logo,pendingImages:left});toast(`Added ${n} image${n===1?'':'s'} to ${b.name}${left.length?` (${left.length} still to fetch)`:''}`)}}
+    for(let k=0;k<b.pendingImages.length;k++){const it=b.pendingImages[k];try{if(it.kind==='logo'){const g=await grabImage(it.url,500,true);if(g){logo=g.data;n++}else left.push(it)}else{const g=await grabImage(it.url,1080,false);if(g){await put('images',{id:it.id,brandId:b.id,kind:it.kind||'photo',name:it.name||'',data:g.data,createdAt:Date.now()});n++}else left.push(it)}}catch(e){grabImage.err=(e&&(e.code||e.message))||String(e);left.push(it);if(e&&['server_not_connected','needs_reauth','not_in_manifest','approval_required'].includes(e.code)){left.push(...b.pendingImages.slice(k+1));break}}}
+    const cur=S.brands.find(x=>x.id===b.id)||b;await put('brands',{...cur,logo,pendingImages:left});toast(`Added ${n} image${n===1?'':'s'} to ${b.name}${left.length?` (${left.length} still to fetch; reason: ${grabImage.err||'unknown'})`:''}`,left.length?20000:4000)}}
   finally{S.importing=false}
 }
 function autoSync(){importPending();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&p.date>=ymd(new Date())&&(S.brands.find(b=>b.id===p.brandId)||{}).mode==='auto'))syncBuffer(false)}
 
 /* ---------- images ---------- */
 function loadImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('image'));i.src=src})}
+const toDataURL=blob=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>no(new Error('read'));fr.readAsDataURL(blob)});
 async function shrink(blob,max,alpha){
-  const url=URL.createObjectURL(blob);try{
+  const url=typeof blob==='string'?blob:await toDataURL(blob);try{
     const img=await loadImg(url);let w=img.naturalWidth||max,h=img.naturalHeight||max;
     if(w<120&&h<120&&!alpha)throw new Error('small');
     let sc=Math.min(1,max/Math.max(w,h)),out='';
     for(let q=0.84;q>0.4;q-=0.12){const cv=document.createElement('canvas');cv.width=Math.round(w*sc);cv.height=Math.round(h*sc);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);out=alpha?cv.toDataURL('image/png'):cv.toDataURL('image/jpeg',q);if(out.length<230000)break;sc*=0.8}
     return {data:out,w,h};
-  }finally{URL.revokeObjectURL(url)}
+  }finally{}
 }
 async function grabImage(u,max,alpha){
-  const r=await fetchImage(u);if(!r||!r.ok)return null;
-  const bin=atob(r.b64),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
-  try{return await shrink(new Blob([a],{type:r.type}),max,alpha)}catch{return null}
+  const r=await fetchImage(u);if(!r||!r.ok){grabImage.err='fetch: '+((r&&r.error)||'no answer');return null}if(!r.b64||r.b64.length<(r.len||1)){grabImage.err=`partial: got ${r.b64?r.b64.length:0} of ${r.len}`;return null}
+  try{return await shrink(`data:${r.type};base64,${r.b64}`,max,alpha)}catch(e){grabImage.err='decode: '+(e&&e.message||e);return null}
 }
 const imgCache=new Map();
 function getImg(id){if(!id)return Promise.resolve(null);if(!imgCache.has(id)){const rec=S.images.find(i=>i.id===id);imgCache.set(id,rec&&/^data:image\//.test(rec.data)?loadImg(rec.data).catch(()=>null):Promise.resolve(null))}return imgCache.get(id)}
