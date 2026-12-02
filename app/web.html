@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bolt by Zeus One</title>
+<link rel="icon" href="../bolt-logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@900&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* VOICE: friendly, plain-spoken tool anyone can use; big buttons, one step at a time
+   IDEA: a lightning strike: one click, finished marketing lands
+   PICTURE: the finished creatives themselves, large, as cards on the counter
+   COLOUR and TYPE: ice ground, deep ink, one electric yellow for the next action; Space Grotesk + Inter
+   LAYOUT: one centered column, a single main action per screen, results as a grid of cards */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#ffffff,#0c3242);--ink:light-dark(#06222e,#e6f6fb);--soft:light-dark(#4a6b78,#9cc3d1);--line:light-dark(#b9dbe6,#1d4a5c);--hot:#ffd21f;--hotink:#06222e;--ok:light-dark(#0b7a55,#5fe0b0);--warn:light-dark(#9a5a00,#ffc46b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.top{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px max(4vw,16px);border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+.logo{font:700 20px "Space Grotesk",sans-serif;margin-right:auto;display:flex;gap:8px;align-items:center}
+.logo i{width:22px;height:22px;border-radius:50%;background:var(--hot);display:inline-block}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{padding:10px 14px;border-radius:999px;text-decoration:none;color:var(--ink);font-weight:600;min-height:44px;display:flex;align-items:center}
+nav a.on{background:var(--ink);color:var(--bg)}
+select,input,textarea{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
+textarea{min-height:120px;resize:vertical}
+.brandsel{width:auto;max-width:220px}
+main{max-width:1180px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px) 80px}
+.btn{border:0;border-radius:14px;padding:12px 20px;min-height:48px;font-weight:700;background:var(--card);border:1.5px solid var(--line)}
+.btn.go{background:var(--hot);color:var(--hotink);border-color:var(--hot);font-size:18px;padding:14px 26px}
+.btn.sm{min-height:44px;padding:8px 14px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:default}
+.hero{display:grid;gap:22px;max-width:760px;margin:4vh auto 0;text-align:center}
+.hero p{font-size:19px;color:var(--soft);margin:0}
+.bigform{display:flex;gap:10px;flex-wrap:wrap}
+.bigform input{flex:1 1 280px;font-size:19px;min-height:60px;border-radius:16px;border-width:2px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:left;margin-top:12px}
+.steps div{background:var(--card);border-radius:16px;padding:16px;border:1px solid var(--line)}
+.steps b{display:block;font:700 28px "Space Grotesk";color:var(--hot)}
+.progress{background:var(--card);border-radius:18px;padding:22px;border:1px solid var(--line);text-align:left;display:grid;gap:10px}
+.progress li{list-style:none;color:var(--soft)}.progress li.done{color:var(--ink)}.progress li.done::before{content:"✓ ";color:var(--ok);font-weight:700}.progress li.now{color:var(--ink);font-weight:700}.progress li.now::before{content:"• ";color:var(--hot)}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--hot);width:0;transition:width .4s}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(16px,2.5vw,26px)}
+.learned{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;align-items:start}
+.sw{display:flex;gap:8px;flex-wrap:wrap}.sw span{width:40px;height:40px;border-radius:12px;border:1px solid var(--line)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:44px;font-weight:600;font-size:15px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tag{display:inline-block;background:var(--bg);border-radius:999px;padding:3px 10px;font-size:13px;margin:2px 4px 2px 0}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}.thumbs img{width:76px;height:76px;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:#fff}
+.choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.choice button{text-align:left;padding:20px;border-radius:18px;border:2px solid var(--line);background:var(--card);min-height:120px}
+.choice button b{display:block;font:700 20px "Space Grotesk";margin-bottom:6px}
+.choice button.on{border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--hot) 25%,transparent)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tile{border:2px solid var(--line);background:var(--card);border-radius:18px;padding:18px 14px;text-align:left;min-height:118px;display:flex;flex-direction:column;justify-content:space-between}
+.tile b{font:700 19px "Space Grotesk"}.tile small{color:var(--soft);font-size:14px}
+.tile.on{border-color:var(--ink);background:color-mix(in srgb,var(--hot) 10%,var(--card))}
+.panel{display:grid;gap:14px;margin-top:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:20px}
+.post{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
+.post canvas{width:100%;height:auto;display:block;background:var(--line)}
+.post .body{padding:14px 16px;display:grid;gap:8px;flex:1}
+.post .cap{white-space:pre-wrap;font-size:15px;max-height:220px;overflow:auto}
+.post .acts{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 16px}
+.plat{font-size:13px;font-weight:700;color:var(--soft)}
+.muted{color:var(--soft)}.small{font-size:14px}
+.warn{color:var(--warn)}.okc{color:var(--ok)}
+.note{background:color-mix(in srgb,var(--hot) 12%,var(--card));border:1px solid color-mix(in srgb,var(--hot) 40%,var(--line));border-radius:14px;padding:12px 16px}
+.long{white-space:pre-wrap;font-size:15px;background:var(--bg);border-radius:12px;padding:14px;max-height:520px;overflow:auto}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:14px}
+.cal .dh{font-size:13px;font-weight:700;color:var(--soft);padding:4px}
+.day{background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:110px;padding:6px;display:flex;flex-direction:column;gap:4px}
+.day.off{opacity:.35}.day.today{border:2px solid var(--ink)}
+.day .n{font-size:13px;font-weight:700}
+.pc{border:0;text-align:left;border-radius:8px;padding:5px 7px;font-size:12px;line-height:1.3;background:var(--bg);min-height:32px;border-left:4px solid var(--warn)}
+.pc.approved{border-left-color:var(--ok)}
+.legend{display:flex;gap:16px;font-size:14px;flex-wrap:wrap}.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--warn)}.legend .a::before{background:var(--ok)}
+.modal{position:fixed;inset:0;background:rgba(3,20,28,.55);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:20;overflow:auto}
+.modal.open{display:flex}
+.sheet{background:var(--card);border-radius:22px;max-width:980px;width:100%;padding:clamp(16px,3vw,28px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+.sheet canvas{width:100%;height:auto;border-radius:14px;background:var(--line)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;z-index:30;display:none;max-width:90vw}
+.blist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:16px}
+.bcard{text-align:left;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:8px}
+.bcard.on{border-color:var(--ink)}
+details{border-top:1px solid var(--line);padding:12px 0}summary{font-weight:700;cursor:pointer;min-height:36px;display:flex;align-items:center}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.colors{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.colors input{padding:2px;height:48px}
+.pc.scheduled{border-left-color:#2f6bff}.legend .s::before{background:#2f6bff}
+.score{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.score b{font:700 72px "Space Grotesk";line-height:1}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}.checks div{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px}.checks div b{display:block}
+.pass b::before{content:"✓ ";color:var(--ok)}.fail b::before{content:"✗ ";color:#d33}
+.fix{border-left:4px solid var(--line);padding:4px 0 4px 12px}.fix.High{border-color:#d33}.fix.Medium{border-color:var(--warn)}
+.ideas{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.idea{background:var(--bg);border-radius:14px;padding:12px;display:grid;gap:6px;align-content:start}
+.lead{display:grid;gap:10px}.badge{display:inline-block;border-radius:999px;padding:2px 10px;font-weight:700;font-size:14px;background:var(--bg)}
+@media(max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.learned,.sheet{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.steps,.choice,.f2{grid-template-columns:minmax(0,1fr)}.cal{grid-template-columns:minmax(0,1fr)}.cal .dh,.day.empty{display:none}.day{min-height:0}.colors{grid-template-columns:repeat(3,minmax(0,1fr))}.brandsel{max-width:150px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo"><svg width="34" height="34" viewBox="0 0 200 200" role="img" aria-label="Bolt logo"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/><path d="M118 8 L74 104 H102 L84 192 L136 92 H108 L130 8 Z" fill="#ffd21f"/></svg><span style="font:900 22px Archivo,sans-serif;letter-spacing:-.5px">Bolt</span> <span style="font:500 14px Inter;color:var(--soft)">by Zeus One</span></div>
+  <select id="brandSel" class="brandsel" aria-label="Brand"></select>
+  <nav><a href="#create" data-v="create">Create</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#leads" data-v="leads">Find clients</a><a href="#brands" data-v="brands">Brands</a></nav>
+</header>
+<main id="app"><p class="muted">Loading…</p></main>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
+.gate[hidden],.gate [hidden]{display:none!important}
+.plgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.pl{border:2px solid var(--line);border-radius:18px;padding:18px;display:grid;gap:10px;align-content:start}.pl ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.gate .box{background:var(--card);border-radius:22px;padding:28px;width:min(420px,100%);display:grid;gap:14px;box-shadow:0 10px 40px #0002}
+.gate h1{font-size:30px}.gate label{display:grid;gap:6px;font-weight:600}
+.gate input{font:inherit;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.gate .go{font:inherit;font-weight:700;padding:13px;border-radius:999px;border:0;background:var(--hot);color:var(--hotink);cursor:pointer}
+.gate .go[disabled]{opacity:.6}.gate .links{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px}
+.gate a{color:inherit;font-weight:600}.gate .msg{min-height:22px;font-size:15px;color:var(--warn)}
+.acct{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px}.acct button{font:inherit;font-size:14px;font-weight:600;border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer}
+</style>
+<div class="gate" id="gate" hidden>
+  <form class="box" id="gateForm" autocomplete="on">
+    <div class="logo" style="display:flex;align-items:center;gap:10px"><svg width="40" height="40" viewBox="0 0 200 200" aria-hidden="true"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/><path fill="#ffd21f" d="M118 8L74 104H102L84 192L136 92H108L130 8Z"/></svg><b style="font-family:'Space Grotesk';font-size:22px">Bolt</b></div>
+    <h1 id="gateTitle">Sign in</h1>
+    <p class="muted" id="gateSub" style="margin:0">One click and your marketing strikes.</p>
+    <label>Email<input type="email" id="gEmail" required autocomplete="email"></label>
+    <label id="gPassWrap">Password<input type="password" id="gPass" minlength="8" autocomplete="current-password"></label>
+    <button class="go" id="gGo" type="submit">Sign in</button>
+    <div class="msg" id="gMsg" role="status"></div>
+    <div class="links"><a href="#" id="gSwitch">Create an account</a><a href="#" id="gForgot">Forgot password?</a></div>
+  </form>
+</div>
+<script>
+// Website version of Bolt: replaces the Claude-app services with Supabase login,
+// storage and the bolt-api server function.
+window.BOLT = (() => {
+  const URL_ = 'https://atjmhdhabonolouuiblm.supabase.co';
+  const KEY = 'sb_publishable_ZjkU8YK4yLC1TsyClWPuYQ_X826Ykl-';
+  const sb = supabase.createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  let session = null, me = null;
+
+  async function api(body, signal) {
+    const tok = session && session.access_token;
+    if (!tok) throw { code: 'session_expired', message: 'Please sign in again.' };
+    const r = await fetch(URL_ + '/functions/v1/bolt-api', {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, apikey: KEY },
+      body: JSON.stringify(body)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw j.error || { code: 'server', message: 'Server error ' + r.status };
+    return j.result !== undefined ? j.result : j;
+  }
+
+  // ---- storage (same shape the app already uses) ----
+  function makeDb() {
+    const cols = {};
+    function col(name) {
+      if (cols[name]) return cols[name];
+      const st = { rows: new Map(), subs: [] };
+      const emit = () => {
+        const docs = [...st.rows.entries()].map(([id, data]) => ({ id, data: () => data }));
+        st.subs.forEach(s => s.cb({ docs }));
+      };
+      const c = {
+        onSnapshot(cb, err) {
+          st.subs.push({ cb, err });
+          (async () => {
+            try {
+              let from = 0; const page = 200;
+              for (;;) {
+                const { data, error } = await sb.from('bolt_docs').select('id,data').eq('col', name).range(from, from + page - 1);
+                if (error) throw error;
+                data.forEach(r => st.rows.set(r.id, r.data));
+                if (data.length < page) break; from += page;
+              }
+              emit();
+            } catch (e) { err && err({ code: e.code || 'load_failed', message: e.message }); }
+          })();
+          return () => { st.subs = st.subs.filter(s => s.cb !== cb); };
+        },
+        doc(id) {
+          return {
+            async set(obj) {
+              const { error } = await sb.from('bolt_docs').upsert({ col: name, id, data: obj, updated_at: new Date().toISOString() }, { onConflict: 'user_id,col,id' });
+              if (error) { const lm = /BRAND_LIMIT:\s*(.*)/.exec(error.message || ''); throw lm ? { code: 'limit', message: lm[1] } : { code: error.code || 'save_failed', message: error.message }; }
+              st.rows.set(id, obj); emit();
+            },
+            async delete() {
+              const { error } = await sb.from('bolt_docs').delete().eq('col', name).eq('id', id);
+              if (error) throw { code: error.code || 'delete_failed', message: error.message };
+              st.rows.delete(id); emit();
+            }
+          };
+        }
+      };
+      cols[name] = c; return c;
+    }
+    return { doc: () => ({ collection: col }) };
+  }
+
+  // ---- Buffer, through the customer's own Buffer API key ----
+  const BQ = {
+    account: `query { account { timezone organizations { id name limits { scheduledPosts } } } }`,
+    channels: `query($input: ChannelsInput!) { channels(input: $input) { id name displayName service type isDisconnected } }`,
+    create: `mutation($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id } } ... on MutationError { message } } }`,
+    del: `mutation($input: DeletePostInput!) { deletePost(input: $input) { __typename } }`,
+    posts: `query($input: PostsInput!, $first: Int) { posts(input: $input, first: $first) { edges { node { id text dueAt assets { type source thumbnail } } } } }`
+  };
+  const gql = async (query, variables) => {
+    try { return await api({ action: 'buffer', query, variables }); }
+    catch (e) { throw { code: e.code, friendly: e.code === 'buffer_missing' ? 'Connect Buffer first: click Settings at the top and paste your Buffer API key.' : (e.message || 'Buffer error') }; }
+  };
+  function offsetNow() { const m = -new Date().getTimezoneOffset(); const a = Math.abs(m); return (m >= 0 ? '+' : '-') + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0'); }
+  async function bufferTool(server, tool, args = {}) {
+    if (server !== 'Buffer') throw { code: 'web', friendly: 'Not available on the website.' };
+    if (tool === 'get_account') { const d = await gql(BQ.account); return { payload: { ...d.account, currentTime: new Date().toISOString().slice(0, 19) + offsetNow() } }; }
+    if (tool === 'list_channels') { const d = await gql(BQ.channels, { input: { organizationId: args.organizationId } }); return { payload: (d.channels || []).filter(c => !c.isDisconnected) }; }
+    if (tool === 'create_post') { const d = await gql(BQ.create, { input: args }); const r = d.createPost || {}; if (r.message) throw { code: 'tool_error', friendly: 'Buffer: ' + r.message }; return { payload: { post: r.post } }; }
+    if (tool === 'delete_post') { await gql(BQ.del, { input: { id: args.postId } }); return { payload: { ok: true } }; }
+    if (tool === 'list_posts') {
+      const input = { organizationId: args.organizationId, filter: { channelIds: args.channelIds, status: args.status }, sort: args.sort };
+      const d = await gql(BQ.posts, { input, first: args.first || 50 }); return { payload: d.posts };
+    }
+    throw { code: 'web', friendly: 'Not available on the website.' };
+  }
+
+  // ---- Settings (Buffer key) ----
+  function openSettings() {
+    let m = document.getElementById('setModal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'setModal'; m.className = 'gate';
+      m.innerHTML = `<form class="box"><h1 style="font-size:26px">Settings</h1>
+        <p class="muted" style="margin:0">Bolt posts to your social accounts through Buffer.</p>
+        <ol style="margin:0;padding-left:20px;display:grid;gap:4px"><li>Open <a href="https://publish.buffer.com/settings/api" target="_blank" rel="noopener">Buffer → Settings → API</a></li><li>Create a key named <b>Bolt</b> and copy it</li><li>Paste it below and save</li></ol>
+        <label>Buffer API key<input type="password" id="bufKeyIn" autocomplete="off" placeholder="Paste your Buffer API key"></label>
+        <button class="go" type="submit">Save</button><div class="msg" id="setMsg" role="status"></div>
+        <div class="links"><a href="#" id="setClose">Close</a><a href="#" id="setRemove">Remove key</a></div></form>`;
+      document.body.appendChild(m);
+      const msg = m.querySelector('#setMsg'), go = m.querySelector('.go');
+      const save = async key => { go.disabled = true; msg.textContent = 'Checking with Buffer…';
+        try { await api({ action: 'set_buffer_key', key }); msg.textContent = key ? 'Connected to Buffer.' : 'Key removed.'; if (me) me.buffer = !!key; setTimeout(() => { m.hidden = true; if (key) location.reload(); }, 900); }
+        catch (e) { msg.textContent = e.message || 'Could not save.'; } finally { go.disabled = false; } };
+      m.querySelector('form').onsubmit = e => { e.preventDefault(); const k = m.querySelector('#bufKeyIn').value.trim(); if (!k) { msg.textContent = 'Paste your key first.'; return; } save(k); };
+      m.querySelector('#setClose').onclick = e => { e.preventDefault(); m.hidden = true; };
+      m.querySelector('#setRemove').onclick = e => { e.preventDefault(); save(''); };
+    }
+    m.querySelector('#setMsg').textContent = me && me.buffer ? 'Buffer is connected. Paste a new key to replace it.' : '';
+    m.hidden = false;
+  }
+
+  const services = {
+    db: () => makeDb(),
+    user: () => ({ id: async () => session && session.user.id }),
+    sample: () => ({ json: (prompt, opts = {}) => api({ action: 'ai', prompt, system: opts.system }, opts.signal) }),
+    downloads: () => ({ save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } }),
+    mcp: () => ({ callTool: bufferTool })
+  };
+  window.claude = { use: async n => { if (!services[n]) throw { code: 'unavailable' }; return services[n](); } };
+
+  // ---- login screen ----
+  const $g = s => document.getElementById(s);
+  let mode = 'in';
+  function setMode(m) {
+    mode = m;
+    $g('gateTitle').textContent = m === 'up' ? 'Create your account' : m === 'reset' ? 'Reset your password' : m === 'newpass' ? 'Choose a new password' : 'Sign in';
+    $g('gGo').textContent = m === 'up' ? 'Create account' : m === 'reset' ? 'Email me a reset link' : m === 'newpass' ? 'Save password' : 'Sign in';
+    $g('gPassWrap').hidden = m === 'reset';
+    $g('gEmail').parentElement.hidden = m === 'newpass';
+    $g('gPass').autocomplete = m === 'in' ? 'current-password' : 'new-password';
+    $g('gSwitch').textContent = m === 'in' ? 'Create an account' : 'I already have an account';
+    $g('gForgot').hidden = m !== 'in';
+    $g('gMsg').textContent = '';
+  }
+  function showGate(m) { setMode(m || 'in'); $g('gate').hidden = false; }
+  $g('gSwitch').onclick = e => { e.preventDefault(); setMode(mode === 'in' ? 'up' : 'in'); };
+  $g('gForgot').onclick = e => { e.preventDefault(); setMode('reset'); };
+  $g('gateForm').onsubmit = async e => {
+    e.preventDefault();
+    const email = $g('gEmail').value.trim(), password = $g('gPass').value, msg = $g('gMsg'), go = $g('gGo');
+    go.disabled = true; msg.textContent = '';
+    try {
+      const redirect = location.origin + location.pathname;
+      if (mode === 'in') { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; }
+      else if (mode === 'up') {
+        if (password.length < 8) throw { message: 'Use at least 8 characters for your password.' };
+        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect } }); if (error) throw error;
+        if (!data.session) { msg.textContent = 'Check your email to confirm your account, then sign in.'; setTimeout(() => setMode('in'), 50); }
+      } else if (mode === 'reset') {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect }); if (error) throw error;
+        msg.textContent = 'If that email has an account, a reset link is on its way.';
+      } else if (mode === 'newpass') {
+        if (password.length < 8) throw { message: 'Use at least 8 characters for your password.' };
+        const { error } = await sb.auth.updateUser({ password }); if (error) throw error;
+        $g('gate').hidden = true; start();
+      }
+    } catch (err) {
+      msg.textContent = /invalid login/i.test(err.message || '') ? 'That email and password don’t match.' : (err.message || 'Something went wrong.');
+    } finally { go.disabled = false; }
+  };
+
+  let started = false, onReady = null;
+  async function start() {
+    if (started) return; started = true;
+    $g('gate').hidden = true;
+    try { me = await api({ action: 'me' }); } catch { me = null; }
+    const hdr = document.querySelector('header.top');
+    if (hdr && !document.getElementById('acct')) {
+      const d = document.createElement('div'); d.className = 'acct'; d.id = 'acct';
+      d.innerHTML = `<span class="muted"></span><button type="button" id="setBtn">Settings</button><button type="button" id="outBtn">Sign out</button>`;
+      d.querySelector('span').textContent = session.user.email;
+      d.querySelector('#setBtn').onclick = openSettings;
+      d.querySelector('#outBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+      hdr.appendChild(d);
+    }
+    // returning from Stripe checkout
+    const qs = new URLSearchParams(location.search), ck = qs.get('checkout');
+    if (ck) {
+      history.replaceState(null, '', location.pathname);
+      if (ck !== 'cancel') { try { await api({ action: 'confirm', session: ck }); me = await api({ action: 'me' }); } catch (e) { console.error(e); } }
+    }
+    if (me && me.billing && !me.owner) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Billing';
+      b.onclick = async () => { b.disabled = true; try { location.href = (await api({ action: 'portal' })).url; } catch (e) { alert(e.message || 'Could not open billing.'); b.disabled = false; } };
+      document.getElementById('acct').insertBefore(b, document.getElementById('setBtn'));
+    }
+    if (me && !me.active) { showPlans(ck && ck !== 'cancel'); return; }
+    // Find clients is an Agency feature
+    if (me && !me.owner && me.plan === 'starter') { const st = document.createElement('style'); st.textContent = 'nav a[data-v=leads]{display:none}'; document.head.appendChild(st); if (location.hash === '#leads') location.hash = '#create'; }
+    if (me && me.status === 'trialing' && me.trial_ends) {
+      const days = Math.max(0, Math.ceil((new Date(me.trial_ends) - Date.now()) / 864e5));
+      setTimeout(() => { const t = document.getElementById('toast'); if (t) { t.textContent = `Free trial: ${days} day${days === 1 ? '' : 's'} left.`; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 5000); } }, 800);
+    }
+    onReady && onReady(me);
+  }
+
+  function showPlans(justPaid) {
+    let m = document.getElementById('plans');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'plans'; m.className = 'gate';
+      const plan = (id, name, price, trial, items) => `<div class="pl"><h2 style="font-size:24px">${name}</h2><div><b style="font:700 34px 'Space Grotesk'">$${price}</b><span class="muted">/month + tax</span></div>
+        <ul>${items.map(i => `<li>${i}</li>`).join('')}</ul><button class="go" data-plan="${id}">${trial ? 'Start 7-day free trial' : 'Get started'}</button>${trial ? '<span class="muted" style="font-size:14px">No charge for 7 days. Cancel anytime.</span>' : ''}</div>`;
+      m.innerHTML = `<div class="box" style="width:min(980px,100%)"><h1>Choose your plan</h1>
+        <p class="muted" style="margin:0">Pick a plan to start using Bolt. You can change or cancel anytime from Billing.</p>
+        <div class="plgrid">
+        ${plan('starter', 'Starter', 29, true, ['1 business', 'Social posts, ads, emails & blogs', '300 AI writes + 40 AI images a month', 'Calendar & auto-posting via Buffer'])}
+        ${plan('agency', 'Agency', 79, true, ['Multiple client brands', 'Find clients: audits & pitch emails', '1,000 AI writes + 120 AI images a month', 'Everything in Starter'])}
+        ${plan('dfy', 'Done-For-You', 299, false, ['We run Bolt for you', 'Monthly content calendar', 'Posting handled by our team', 'Unlimited AI'])}
+        </div><div class="msg" id="plMsg" role="status"></div>
+        <div class="links"><span class="muted">Signed in as ${(session.user.email || '').replace(/[<>&"]/g, '')}</span><a href="#" id="plOut">Sign out</a></div></div>`;
+      document.body.appendChild(m);
+      m.querySelectorAll('[data-plan]').forEach(b => b.onclick = async () => {
+        m.querySelectorAll('[data-plan]').forEach(x => x.disabled = true); m.querySelector('#plMsg').textContent = 'Opening secure checkout…';
+        try { location.href = (await api({ action: 'checkout', plan: b.dataset.plan })).url; }
+        catch (e) { m.querySelector('#plMsg').textContent = e.message || 'Could not start checkout.'; m.querySelectorAll('[data-plan]').forEach(x => x.disabled = false); }
+      });
+      m.querySelector('#plOut').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
+    }
+    if (justPaid) m.querySelector('#plMsg').textContent = 'Payment received. If this screen stays, refresh in a few seconds.';
+    m.hidden = false;
+  }
+
+  sb.auth.onAuthStateChange((ev, s) => {
+    session = s;
+    if (ev === 'PASSWORD_RECOVERY') { setTimeout(() => showGate('newpass'), 0); return; }
+    // run outside the auth callback (calling Supabase inside it can freeze sign-in)
+    if (s && !started && mode !== 'newpass') setTimeout(start, 0);
+  });
+  (async () => {
+    const { data } = await sb.auth.getSession(); session = data.session;
+    if (session) start(); else showGate('in');
+  })();
+
+  return { api, sb, openSettings, ready: f => { onReady = f; if (started) f(me); }, me: () => me };
+})();
+</script>
+
+<script>
+{
+const PROJECT='atjmhdhabonolouuiblm';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const K={db:null,user:null,sample:null,mcp:null,dl:null};
+const S={brands:[],posts:[],images:[],saved:[],cur:localGet('cur'),view:'create',tool:'social',results:null,busy:false,month:new Date(),onboard:null,platforms:['Instagram','Facebook'],perWeek:3,count:3,topic:'',leads:[],ideas:[]};
+let cols=null;
+function localGet(k){try{return localStorage.getItem('ms_'+k)}catch{return null}}
+function localSet(k,v){try{localStorage.setItem('ms_'+k,v)}catch{}}
+function toast(t,ms=3200){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',ms)}
+const PLATFORMS=['Instagram','Facebook','LinkedIn','X','TikTok','Google Business'];
+const NORMS={Instagram:'Caption 60-140 words, short lines and line breaks, warm and visual, 5-9 relevant hashtags.',Facebook:'40-90 words, conversational, ask a question or give a clear next step, 0-3 hashtags.',LinkedIn:'90-180 words, insight or lesson first, professional but human, 3 hashtags.',X:'Under 260 characters including hashtags, punchy, 0-2 hashtags.',TikTok:'Caption under 150 characters with a strong hook, 3-5 hashtags; also suggest the on-screen hook text.','Google Business':'80-150 words, local and practical, mention the area if known, no hashtags, end with a clear action.'};
+const TOOLS={social:['Social posts','Posts with images, ready to share'],ads:['Ads','Facebook & Instagram ads with images'],google:['Google ads','Search ad headlines & text'],email:['Emails','A short email series'],blog:['Blog article','An SEO article for your site'],seo:['SEO check','Score a website and get easy fixes'],month:['Plan my month','30 days of posts on a calendar']};
+
+/* ---------- data ---------- */
+async function boot(){
+  const [db,user,sample,mcp,dl]=await Promise.all(['db','user','sample','mcp','downloads'].map(n=>claude.use(n).catch(()=>null)));
+  Object.assign(K,{db,user,sample,mcp,dl});
+  const uid=user?await user.id().catch(()=>null):null;
+  if(db&&uid){
+    const base=db.doc('data/users/'+uid+'/ws');
+    cols={brands:base.collection('brands'),posts:base.collection('posts'),images:base.collection('images'),saved:base.collection('saved'),leads:base.collection('leads'),ideas:base.collection('ideas')};
+    const t=setTimeout(()=>{if(!S.loaded)toast('Still connecting to your saved work…')},10000);
+    let n=0;
+    for(const k of Object.keys(cols)){
+      let first=true;
+      cols[k].onSnapshot(snap=>{S[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(first){first=false;if(++n===Object.keys(cols).length){S.loaded=true;clearTimeout(t);autoSync()}}imgDirty(k);if(S.loaded)refresh()},e=>{toast('Saved data unavailable ('+e.code+').')});
+    }
+  }else{S.loaded=true;S.noSave=true;refresh()}
+}
+function imgDirty(k){if(k==='images')imgCache.clear()}
+async function put(k,obj){
+  const {id,...rest}=obj;
+  if(cols){try{await cols[k].doc(id).set(JSON.parse(JSON.stringify(rest)))}catch(e){toast(e.code==='limit'?e.message:e.code==='quota_exceeded'?'Storage is full. Delete some old items.':'Could not save ('+e.code+').');throw e}}
+  else{const a=S[k];const i=a.findIndex(x=>x.id===id);if(i>=0)a[i]=obj;else a.push(obj);refresh()}
+}
+async function del(k,id){if(cols)await cols[k].doc(id).delete().catch(e=>toast('Could not delete ('+e.code+').'));else{S[k]=S[k].filter(x=>x.id!==id);refresh()}}
+const brand=()=>S.brands.find(b=>b.id===S.cur)||S.brands[0]||null;
+const imagesOf=bid=>S.images.filter(i=>i.brandId===bid);
+
+/* ---------- connectors ---------- */
+function mcpMsg(e){if(e&&e.message&&e.code)return e.message;return ({server_not_connected:'Connect Supabase in claude.ai → Settings → Connectors, then try again.',needs_reauth:'Reconnect Supabase in claude.ai → Settings → Connectors.',not_in_manifest:'Allow this page to use Supabase, then try again.',approval_required:'Approve the Supabase request to read websites.',selection_required:'Choose which Supabase connection to use, then try again.'})[e?.code]||('Could not read that site'+(e?.message?': '+e.message:'.'))}
+async function sql(query){
+  // parse "select reader.fn(args) as r" built by the app, send fn+args to the server
+  const m=query.match(/^select reader\.(\w+)\(([\s\S]*)\) as r$/);if(!m)throw {message:'Unsupported request.'};
+  const args=[];let s=m[2].trim();
+  while(s.length){
+    let mm;
+    if((mm=s.match(/^'([^']*)'/))){args.push(mm[1]);s=s.slice(mm[0].length)}
+    else if((mm=s.match(/^\$(\w*)\$([\s\S]*?)\$\1\$(::jsonb)?/))){args.push(mm[3]?JSON.parse(mm[2]):mm[2]);s=s.slice(mm[0].length)}
+    else if((mm=s.match(/^-?\d+/))){args.push(Number(mm[0]));s=s.slice(mm[0].length)}
+    else throw {message:'Unsupported request.'};
+    s=s.replace(/^\s*,\s*/,'').trim();
+  }
+  return BOLT.api({action:'reader',fn:m[1],args});
+}
+function safeUrl(u){const x=new URL(u);if(!/^https?:$/.test(x.protocol))throw {message:'Use a web address starting with http or https.'};const s=x.href;if(/[$\s'\\]/.test(s))throw {message:'That address has characters I can’t read.'};return s}
+async function fetchBig(fn,field,u){
+  const s=safeUrl(u),t='q'+Math.random().toString(36).slice(2,8);const cid=(Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,'').slice(0,24);
+  const meta=await sql(`select reader.${fn}('${cid}', $${t}$${s}$${t}$) as r`);if(!meta||!meta.ok||!meta.len)return meta?{...meta,[field]:''}:meta;
+  let data='';for(let off=1;off<=meta.len;off+=90000){const part=await sql(`select reader.chunk('${cid}', ${off}, 90000) as r`);data+=(part&&part.d)||''}
+  return {...meta,[field]:data};
+}
+async function fetchPage(u){return fetchBig('fetch_page_to','html',u)}
+async function fetchImage(u){return fetchBig('fetch_image_to','b64',u)}
+
+function sampleMsg(e){if(e&&e.message&&['limit','no_plan','server','rate_limited','invalid_json'].includes(e.code))return e.message;return ({not_granted:'Allow this page to use Claude to write for you.',rate_limited:'Claude is busy or you hit a usage limit. Try again in a bit.',invalid_json:'The answer came back garbled. Try again.',refused:'Claude declined that one. Try different wording.',session_expired:'Please sign in to Claude again.',sampling_disabled:'Claude writing isn’t available on this account.'})[e?.code]||'Something went wrong. Try again.'}
+async function ask(prompt,opts={}){if(!K.sample)throw {code:'not_granted'};return K.sample.json(prompt,{modelTier:'default',...opts})}
+
+/* ---------- buffer ---------- */
+function firstJSON(t){t=String(t||'').trim();if(t[0]!=='{'&&t[0]!=='[')return null;let d=0,q=false,e=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(e)e=false;else if(c==='\\')e=true;else if(c==='"')q=false;continue}if(c==='"')q=true;else if(c==='{'||c==='[')d++;else if(c==='}'||c===']'){d--;if(!d)return JSON.parse(t.slice(0,i+1))}}return null}
+function payloadOf(res){const p=res&&res.payload;if(p&&typeof p==='object')return p;return firstJSON(typeof p==='string'?p:(res?.content||[]).map(c=>c.text||'').join(''))}
+const BUF={org:null,offset:'-07:00',channels:null,limit:10};
+const SERVICE={Instagram:'instagram',Facebook:'facebook',LinkedIn:'linkedin',X:'twitter',TikTok:'tiktok','Google Business':'google'};
+function bufMsg(e){return ({server_not_connected:'Connect Buffer in claude.ai → Settings → Connectors.',needs_reauth:'Reconnect Buffer in claude.ai → Settings → Connectors.',not_in_manifest:'Allow this page to use Buffer, then try again.',approval_required:'Approve the Buffer request to send posts.'})[e?.code]||e?.friendly||('Buffer: '+(e?.message||'something went wrong'))}
+async function bufferInit(force){
+  if(BUF.channels&&!force)return BUF;if(!K.mcp)throw {friendly:'Open Bolt inside Claude to connect Buffer.'};
+  const acc=payloadOf(await K.mcp.callTool('Buffer','get_account',{},{cache:false}));const org=acc&&acc.organizations&&acc.organizations[0];if(!org)throw {friendly:'No Buffer workspace found.'};
+  BUF.org=org.id;BUF.limit=(org.limits&&org.limits.scheduledPosts)||10;const m=String(acc.currentTime||'').match(/([+-]\d\d:\d\d)$/);if(m)BUF.offset=m[1];
+  const ch=payloadOf(await K.mcp.callTool('Buffer','list_channels',{organizationId:BUF.org},{cache:false}));
+  BUF.channels=(Array.isArray(ch)?ch:(ch&&ch.channels)||[]).map(c=>({id:c.id,name:c.displayName||c.name||c.service,service:String(c.service||'').toLowerCase(),type:c.type||''}));
+  localSet('bufok','1');return BUF;
+}
+function chanFor(b,platform){const set=b.channels&&b.channels[platform];if(set==='none')return null;if(set&&(!BUF.channels||BUF.channels.some(c=>c.id===set)))return set;if(!BUF.channels)return null;const svc=SERVICE[platform];const m=BUF.channels.filter(c=>c.service.includes(svc));return m.length===1?m[0].id:null}
+async function sendToBuffer(p,b){
+  const ch=chanFor(b,p.platform);if(!ch)throw {friendly:`Pick which ${p.platform} account ${b.name} posts to (Brands → Social accounts).`};
+  const svc=(BUF.channels.find(c=>c.id===ch)||{}).service||'';
+  const cv=document.createElement('canvas');await paint(cv,b,gFix(p.graphic,b),svc.includes('instagram')?'portrait':'square');
+  const jpg=cv.toDataURL('image/jpeg',0.88).split(',')[1];const mid=(Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,'').slice(0,28);
+  const saved=await sql(`select reader.save_media('${mid}', $img$${jpg}$img$) as r`);if(!saved||!saved.ok)throw {friendly:'Could not upload the image ('+(saved&&saved.error||'unknown')+').'};
+  const text=[p.caption,(p.hashtags||[]).join(' ')].filter(Boolean).join('\n\n');
+  const when=`${p.date}T${p.time||'10:00'}:00${BUF.offset}`;const future=new Date(when).getTime()>Date.now()+3*60000;
+  const input={channelId:ch,schedulingType:'automatic',text,assets:[{image:{url:saved.url,metadata:{altText:(p.graphic&&p.graphic.headline)||b.name}}}],mode:p.now?'shareNow':future?'customScheduled':'addToQueue'};
+  if(future&&!p.now)input.dueAt=when;
+  if(svc.includes('facebook'))input.metadata={facebook:{type:'post'}};
+  if(svc.includes('instagram'))input.metadata={instagram:{type:'post',shouldShareToFeed:true}};
+  if(svc.includes('google'))input.metadata={google:{type:'whats_new',detailsWhatsNew:{button:'learn_more',link:b.url}}};
+  const res=payloadOf(await K.mcp.callTool('Buffer','create_post',input,{cache:false}));const bid=res&&(res.id||(res.post&&res.post.id));
+  await put('posts',{...p,status:'scheduled',bufferId:bid||'',mediaUrl:saved.url,sentAt:Date.now()});
+}
+async function unsend(p){if(p.bufferId){try{await K.mcp.callTool('Buffer','delete_post',{postId:p.bufferId},{cache:false})}catch(e){if(e.code!=='tool_error')throw e}}}
+async function syncBuffer(manual,extra){
+  if(S.syncing)return;S.syncing=true;
+  try{
+    await bufferInit();const today=ymd(new Date());let free=BUF.limit-S.posts.filter(p=>p.status==='scheduled'&&p.date>=today).length;
+    const pool=extra?[...S.posts.filter(p=>p.id!==extra.id),extra]:S.posts;const queue=pool.filter(p=>p.status==='approved'&&p.date>=today).sort((a,c)=>(a.date+a.time).localeCompare(c.date+c.time));
+    let sent=0,noChan=0;const errs=[];
+    for(const p of queue){if(free<=0)break;const b=S.brands.find(x=>x.id===p.brandId);if(!b)continue;if(!chanFor(b,p.platform)){noChan++;continue}
+      try{toast(`Sending to Buffer… ${sent+1}`,60000);await sendToBuffer(p,b);sent++;free--}catch(e){errs.push(bufMsg(e));if(e&&['needs_reauth','server_not_connected','not_in_manifest'].includes(e.code))break}}
+    const waiting=queue.length-sent-noChan-errs.length;
+    const parts=[];if(sent===1&&extra&&queue[0]&&queue[0].id===extra.id){const d=new Date(`${extra.date}T${extra.time||'10:00'}`);parts.push(`Scheduled in Buffer for ${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} at ${d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})} on ${extra.platform}`)}else if(sent)parts.push(`${sent} post${sent>1?'s':''} scheduled in Buffer`);if(waiting>0)parts.push(`${waiting} waiting (Buffer’s free plan holds ${BUF.limit} at a time; open Bolt later to send more)`);if(noChan)parts.push(`${noChan} need a social account picked in Brands`);if(errs.length)parts.push(errs[0]);
+    if(parts.length||manual||extra)toast(parts.join(' · ')||'Nothing waiting to send.',7000);
+  }catch(e){toast(bufMsg(e),7000)}finally{S.syncing=false}
+}
+async function importPending(){
+  if(S.importing||!K.mcp)return;const todo=S.brands.filter(b=>Array.isArray(b.pendingImages)&&b.pendingImages.length);if(!todo.length)return;S.importing=true;
+  try{for(const b of todo){const left=[];let logo=b.logo,n=0;toast(`Adding brand images for ${b.name}…`,20000);
+    for(let k=0;k<b.pendingImages.length;k++){const it=b.pendingImages[k];try{if(it.kind==='logo'){const g=await grabImage(it.url,500,true);if(g){logo=g.data;n++}else left.push(it)}else{const g=await grabImage(it.url,1080,false);if(g){await put('images',{id:it.id,brandId:b.id,kind:it.kind||'photo',name:it.name||'',data:g.data,createdAt:Date.now()});n++}else left.push(it)}}catch(e){grabImage.err=(e&&(e.code||e.message))||String(e);left.push(it);if(e&&['server_not_connected','needs_reauth','not_in_manifest','approval_required'].includes(e.code)){left.push(...b.pendingImages.slice(k+1));break}}}
+    const cur=S.brands.find(x=>x.id===b.id)||b;await put('brands',{...cur,logo,pendingImages:left});toast(`Added ${n} image${n===1?'':'s'} to ${b.name}${left.length?` (${left.length} still to fetch; reason: ${grabImage.err||'unknown'})`:''}`,left.length?20000:4000)}}
+  finally{S.importing=false}
+}
+function autoSync(){importPending();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&p.date>=ymd(new Date())&&(S.brands.find(b=>b.id===p.brandId)||{}).mode==='auto'))syncBuffer(false)}
+
+/* ---------- images ---------- */
+function loadImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('image'));i.src=src})}
+const toDataURL=blob=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>no(new Error('read'));fr.readAsDataURL(blob)});
+async function shrink(blob,max,alpha){
+  const url=typeof blob==='string'?blob:await toDataURL(blob);try{
+    const img=await loadImg(url);let w=img.naturalWidth||max,h=img.naturalHeight||max;
+    if(w<120&&h<120&&!alpha)throw new Error('small');
+    let sc=Math.min(1,max/Math.max(w,h)),out='';
+    for(let q=0.84;q>0.4;q-=0.12){const cv=document.createElement('canvas');cv.width=Math.round(w*sc);cv.height=Math.round(h*sc);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);out=alpha?cv.toDataURL('image/png'):cv.toDataURL('image/jpeg',q);if(out.length<230000)break;sc*=0.8}
+    return {data:out,w,h};
+  }finally{}
+}
+async function grabImage(u,max,alpha){
+  const r=await fetchImage(u);if(!r||!r.ok){grabImage.err='fetch: '+((r&&r.error)||'no answer');return null}if(!r.b64||r.b64.length<(r.len||1)){grabImage.err=`partial: got ${r.b64?r.b64.length:0} of ${r.len}`;return null}
+  try{return await shrink(`data:${r.type};base64,${r.b64}`,max,alpha)}catch(e){grabImage.err='decode: '+(e&&e.message||e);return null}
+}
+const imgCache=new Map();
+function getImg(id){if(!id)return Promise.resolve(null);if(!imgCache.has(id)){const rec=S.images.find(i=>i.id===id);imgCache.set(id,rec&&/^data:image\//.test(rec.data)?loadImg(rec.data).catch(()=>null):Promise.resolve(null))}return imgCache.get(id)}
+
+/* ---------- site reading ---------- */
+function parseSite(html,base){
+  const d=new DOMParser().parseFromString(html,'text/html');
+  const abs=h=>{try{return new URL(h,base).href}catch{return ''}};
+  const meta=n=>(d.querySelector(`meta[name="${n}"]`)||d.querySelector(`meta[property="${n}"]`))?.getAttribute('content')||'';
+  const css=[...d.querySelectorAll('style')].map(s=>s.textContent).join('\n')+[...d.querySelectorAll('[style]')].map(e=>e.getAttribute('style')).join(';');
+  const ld=[];for(const s of d.querySelectorAll('script[type="application/ld+json"]')){try{ld.push(JSON.parse(s.textContent))}catch{}}
+  const sheets=[...d.querySelectorAll('link[rel~="stylesheet"]')].map(l=>abs(l.getAttribute('href'))).filter(Boolean);
+  const gfonts=sheets.filter(h=>h.includes('fonts.googleapis.com')).flatMap(h=>[...h.matchAll(/family=([^&:]+)/g)].map(m=>decodeURIComponent(m[1].replace(/\+/g,' '))));
+  const logoEl=[...d.querySelectorAll('img')].find(i=>/logo/i.test((i.className||'')+' '+(i.id||'')+' '+(i.alt||'')+' '+(i.getAttribute('src')||'')));
+  const icon=d.querySelector('link[rel="apple-touch-icon"]')||d.querySelector('link[rel~="icon"][sizes]');
+  const imgs=[];const seen=new Set();
+  const addImg=(src,alt,ctx,w)=>{src=abs(src);if(!src||seen.has(src)||/\.(svg|gif)(\?|$)/i.test(src)||/logo|icon|sprite|pixel|badge|payment|flag|avatar/i.test(src))return;seen.add(src);imgs.push({src,alt:(alt||'').slice(0,90),ctx:(ctx||'').replace(/\s+/g,' ').trim().slice(0,120),w:w||0})};
+  const og=meta('og:image');if(og)addImg(og,'social share image','page preview image',1200);
+  const walk=o=>{if(!o||typeof o!=='object')return;if(Array.isArray(o))return o.forEach(walk);if(/Product/i.test(o['@type'])){const im=Array.isArray(o.image)?o.image[0]:o.image;const pr=o.offers&&(Array.isArray(o.offers)?o.offers[0]:o.offers);if(im)addImg(typeof im==='string'?im:im.url,o.name,'product '+(o.name||'')+(pr&&pr.price?' price '+pr.price:''),800)}Object.values(o).forEach(walk)};ld.forEach(walk);
+  for(const i of d.querySelectorAll('img')){
+    const ss=i.getAttribute('srcset')||i.getAttribute('data-srcset')||'';const big=ss.split(',').map(x=>x.trim().split(/\s+/)).sort((a,b)=>parseInt(b[1]||0)-parseInt(a[1]||0))[0];
+    const src=(big&&big[0])||i.getAttribute('data-src')||i.getAttribute('src');const card=i.closest('a,li,article,figure,div');
+    addImg(src,i.alt,card?card.textContent:'',parseInt(i.getAttribute('width')||0));if(imgs.length>=24)break;
+  }
+  d.querySelectorAll('script,style,noscript,svg,template,iframe').forEach(e=>e.remove());
+  const links=[...d.querySelectorAll('a[href]')].map(a=>({t:a.textContent.replace(/\s+/g,' ').trim(),h:abs(a.getAttribute('href'))}));
+  return {
+    title:d.title||'',description:meta('description')||meta('og:description'),siteName:meta('og:site_name'),theme:meta('theme-color'),
+    headings:[...d.querySelectorAll('h1,h2,h3')].map(h=>h.textContent.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,30),
+    text:(d.body?.textContent||'').replace(/\s+/g,' ').trim().slice(0,6000),
+    nav:[...new Set(links.map(l=>l.t).filter(t=>t&&t.length<30))].slice(0,30),
+    about:links.find(l=>/about|our-story|who-we-are/i.test(l.h)&&l.h.startsWith(new URL(base).origin))?.h||'',
+    socials:[...new Set(links.map(l=>l.h).filter(h=>/facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|x\.com|twitter\.com|youtube\.com/i.test(h)))].slice(0,8),
+    phone:links.find(l=>l.h.startsWith('tel:'))?.h.slice(4)||'',
+    css,sheet:sheets.find(h=>!h.includes('fonts.googleapis.com'))||'',gfonts,imgs,
+    logo:logoEl?abs(logoEl.getAttribute('src')):'',icon:icon?abs(icon.getAttribute('href')):'',
+    shopify:/cdn\.shopify\.com|Shopify\.theme/i.test(html)
+  };
+}
+function cssSignals(css,theme){
+  const cnt={};const add=(h,w=1)=>{h=h.toLowerCase();if(h.length===4)h='#'+h[1]+h[1]+h[2]+h[2]+h[3]+h[3];cnt[h]=(cnt[h]||0)+w};
+  for(const m of css.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi))add(m[0]);
+  for(const m of css.matchAll(/rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/gi))add('#'+[m[1],m[2],m[3]].map(x=>(+x).toString(16).padStart(2,'0')).join(''));
+  if(/^#[0-9a-f]{3,6}$/i.test(theme))add(theme,12);
+  const colors=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,14).map(([h,n])=>h+' ×'+n);
+  const fc={};for(const m of css.matchAll(/font-family\s*:\s*([^;}{]+)/gi)){const f=m[1].split(',')[0].replace(/["']/g,'').trim();if(f&&!/^(inherit|initial|var\(|-apple|system|sans-serif|serif|monospace|arial|helvetica|times)/i.test(f))fc[f]=(fc[f]||0)+1}
+  return {colors,fonts:Object.entries(fc).sort((a,b)=>b[1]-a[1]).slice(0,6).map(x=>x[0])};
+}
+const hexOk=h=>/^#[0-9a-f]{6}$/i.test(h||'');
+const fontOk=f=>/^[A-Za-z0-9 ]{2,40}$/.test(f||'');
+
+async function learnBrand(url){
+  {const m=BOLT.me();const lim=m&&!m.owner?({starter:1,agency:10,dfy:3}[m.plan]||0):Infinity;if(S.brands.length>=lim){toast(m.plan==='starter'?'Starter includes 1 brand. Upgrade to Agency (Billing, top right) for up to 10.':'Your plan includes '+lim+' brands. Remove one to add another.',6000);S.onboard=null;refresh();return}}
+  if(!/^https?:\/\//i.test(url))url='https://'+url.trim();
+  const steps=['Reading the website','Studying colors, fonts and products','Learning the brand voice','Collecting product photos','Finishing up'];
+  S.onboard={stage:'working',steps,at:0,url};refresh();
+  const step=i=>{S.onboard.at=i;refresh()};
+  try{
+    const home=await fetchPage(url);
+    if(!home||!home.ok)throw {message:home&&home.error?('The site said: '+home.error):'That site didn’t answer. Check the address.'};
+    const site=parseSite(home.html,url);step(1);
+    let extra='';let css=site.css;
+    const jobs=[];
+    if(site.sheet)jobs.push(fetchPage(site.sheet).then(r=>{if(r&&r.ok)css+='\n'+r.html.slice(0,300000)}).catch(()=>{}));
+    if(site.about)jobs.push(fetchPage(site.about).then(r=>{if(r&&r.ok)extra=parseSite(r.html,site.about).text.slice(0,2500)}).catch(()=>{}));
+    let shop=[];
+    if(site.shopify)jobs.push(fetchPage(new URL('/products.json?limit=12',url).href).then(r=>{if(r&&r.ok){const j=JSON.parse(r.html);shop=(j.products||[]).slice(0,12).map(p=>({name:p.title,price:p.variants?.[0]?.price||'',img:p.images?.[0]?.src||''}))}}).catch(()=>{}));
+    await Promise.all(jobs);
+    for(const p of shop)if(p.img){site.imgs.unshift({src:p.img,alt:p.name,ctx:'product '+p.name+(p.price?' price '+p.price:''),w:800})}
+    const sig=cssSignals(css,site.theme);step(2);
+    const imgList=site.imgs.slice(0,20).map((m,i)=>`[${i}] alt="${m.alt}" near text="${m.ctx}"`).join('\n');
+    const prompt=`You are a brand strategist setting up a marketing tool. Using ONLY the website data below, build a brand profile. Reply with only one JSON object in this shape:
+{"name":"","tagline":"short line","summary":"2-3 plain sentences: what they sell, to whom, why them","industry":"","location":"city/region if stated, else ''","voice":{"adjectives":["3-5 words"],"description":"how they talk in 1-2 sentences","sample":"one example sentence in their voice"},"audience":["2-4 customer types"],"offers":["main products or services"],"usps":["what makes them different, only from the data"],"ctas":["2-3 calls to action they would use"],"keywords":["8-12 SEO keywords people would search"],"pillars":["4-5 content themes for social media"],"donts":["2-4 things to avoid saying"],"colors":{"primary":"#rrggbb","secondary":"#rrggbb","accent":"#rrggbb","ink":"#rrggbb dark text color","paper":"#rrggbb light background"},"fonts":{"heading":"a Google Fonts family","body":"a Google Fonts family"},"products":[{"name":"","price":"as shown or ''","pitch":"one short selling line","image":index number from IMAGES or -1}],"heroImage":index number of the best brand or lifestyle photo or -1}
+Rules: never invent prices, awards, reviews, years or numbers. Colors: use the site's own colors from COLORS (most used non-gray first); ink must be dark and paper light so text is readable. Fonts: use the site's fonts if they are Google Fonts; otherwise the closest Google Font. products: up to 6 of the most important products or services; pick an image only if its alt or nearby text clearly matches.
+URL: ${url}
+TITLE: ${site.title}
+DESCRIPTION: ${site.description}
+SITE NAME: ${site.siteName}
+HEADINGS: ${site.headings.join(' | ')}
+MENU: ${site.nav.join(' | ')}
+COLORS (hex ×uses): ${sig.colors.join(', ')}
+FONTS SEEN: ${[...site.gfonts,...sig.fonts].join(', ')}
+${shop.length?'PRODUCT FEED: '+shop.map(p=>p.name+(p.price?' ($'+p.price+')':'')).join(' | ')+'\n':''}IMAGES:
+${imgList||'none'}
+PAGE TEXT: ${site.text}
+${extra?'ABOUT PAGE: '+extra:''}`;
+    const p=await ask(prompt);
+    if(!p||typeof p!=='object'||!p.name)throw {message:'I couldn’t make sense of that site. Try its main home page.'};
+    step(3);
+    const bid=rid();const C=p.colors||{};
+    const b={id:bid,url,name:String(p.name).slice(0,80),tagline:p.tagline||'',summary:p.summary||'',industry:p.industry||'',location:p.location||'',
+      voice:{adjectives:arr(p.voice?.adjectives),description:p.voice?.description||'',sample:p.voice?.sample||''},
+      audience:arr(p.audience),offers:arr(p.offers),usps:arr(p.usps),ctas:arr(p.ctas),keywords:arr(p.keywords),pillars:arr(p.pillars),donts:arr(p.donts),
+      colors:{primary:hexOk(C.primary)?C.primary:'#1f4fff',secondary:hexOk(C.secondary)?C.secondary:'#0e1b3d',accent:hexOk(C.accent)?C.accent:'#ff2e7e',ink:hexOk(C.ink)?C.ink:'#111111',paper:hexOk(C.paper)?C.paper:'#ffffff'},
+      fonts:{heading:fontOk(p.fonts?.heading)?p.fonts.heading:'Space Grotesk',body:fontOk(p.fonts?.body)?p.fonts.body:'Inter'},
+      socials:site.socials,phone:site.phone,products:[],mode:'review',createdAt:Date.now()};
+    const want=[];const prods=Array.isArray(p.products)?p.products.slice(0,6):[];
+    prods.forEach(x=>{const i=Number(x.image);if(site.imgs[i])want.push({src:site.imgs[i].src,kind:'product',prod:x})});
+    const hi=Number(p.heroImage);if(site.imgs[hi]&&!want.some(w=>w.src===site.imgs[hi].src))want.push({src:site.imgs[hi].src,kind:'photo'});
+    for(const m of site.imgs){if(want.length>=8)break;if(!want.some(w=>w.src===m.src)&&(m.w>=300||/product|hero|banner/i.test(m.src+m.ctx)))want.push({src:m.src,kind:'photo'})}
+    const saved=[];
+    const run=async w=>{try{const g=await grabImage(w.src,1080,false);if(!g||g.w<200)return;const rec={id:rid(),brandId:bid,kind:w.kind,name:w.prod?.name||'',data:g.data,createdAt:Date.now()};await put('images',rec);saved.push({rec,w})}catch{}};
+    for(let i=0;i<want.length;i+=3)await Promise.all(want.slice(i,i+3).map(run));
+    for(const x of prods){const s=saved.find(v=>v.w.prod===x);b.products.push({name:x.name||'',price:x.price||'',pitch:x.pitch||'',imageId:s?s.rec.id:''})}
+    for(const src of [site.logo,site.icon].filter(Boolean)){try{const g=await grabImage(src,500,true);if(g){b.logo=g.data;break}}catch{}}
+    step(4);
+    await put('brands',b);S.cur=bid;localSet('cur',bid);
+    S.onboard={stage:'review',bid};refresh();
+  }catch(e){S.onboard={stage:'error',msg:e&&e.code?(e.code in {not_granted:1,rate_limited:1,invalid_json:1,refused:1}?sampleMsg(e):mcpMsg(e)):(e&&e.message)||'Something went wrong.',url};refresh()}
+}
+const arr=a=>Array.isArray(a)?a.map(String).filter(Boolean).slice(0,12):[];
+
+/* ---------- AI images ---------- */
+async function smallRef(dataUrl){const img=await loadImg(dataUrl);const sc=Math.min(1,512/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*sc);cv.height=Math.round(img.naturalHeight*sc);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return {mime:'image/jpeg',b64:cv.toDataURL('image/jpeg',.8).split(',')[1]}}
+async function generateImage(b,g,caption,size,onStep){
+  const step=t=>onStep&&onStep(t);
+  const styleImgs=imagesOf(b.id).filter(i=>i.kind==='post'||i.kind==='ai').slice(0,2);
+  step('Writing the scene…');
+  const p=await ask(`You art-direct a social media image for this brand.\n\n${brief(b)}\n\nPOST HEADLINE: ${g.headline||''}\nPOST TEXT: ${String(caption||'').slice(0,600)}\nBRAND COLORS: ${Object.values(pal(b)).join(', ')}\n${styleImgs.length?'Style reference images will be attached: match their look, lighting and palette, but create a NEW scene.':''}\n\nWrite one image-generation prompt for a photorealistic, premium product-style image that shows the post's idea through one clear object or scene (a visual metaphor is fine). Use the brand's colors and mood. Leave calm empty space in the lower third for a headline. Absolutely no text, letters, numbers, logos or watermarks in the image. Under 90 words.\nReply with only JSON: {"prompt":""}`,{modelTier:'quick',cache:false});
+  const prompt=p&&p.prompt;if(!prompt)throw {message:'Could not write the image description.'};
+  const refs=[];for(const i of styleImgs){try{refs.push(await smallRef(i.data))}catch{}}
+  step('Creating the image… (about 20–40 seconds)');
+  const aspect={square:'1:1',portrait:'4:5',story:'9:16',wide:'16:9'}[size]||'1:1';
+  const req=JSON.stringify({prompt,refs,aspect});const t='g'+Math.random().toString(36).slice(2,8);
+  const cid=(Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,'').slice(0,24);
+  const meta=await sql(`select reader.gen_image_to('${cid}', $${t}$${req}$${t}$::jsonb) as r`);
+  if(!meta||!meta.ok||!meta.len)throw {message:(meta&&meta.error)||'The image service did not return an image.'};
+  step('Saving…');let data='';for(let off=1;off<=meta.len;off+=90000){const part=await sql(`select reader.chunk('${cid}', ${off}, 90000) as r`);data+=(part&&part.d)||''}
+  const g2=await shrink(`data:${meta.type||'image/jpeg'};base64,${data}`,1080,false);
+  const id=rid();await put('images',{id,brandId:b.id,kind:'ai',name:(g.headline||'AI image').slice(0,80),prompt:prompt.slice(0,500),data:g2.data,createdAt:Date.now()});
+  imgCache.delete(id);imgCache.set(id,loadImg(g2.data).catch(()=>null));return id;
+}
+
+/* ---------- creatives ---------- */
+const SIZES={square:[1080,1080,'Square'],portrait:[1080,1350,'Portrait'],story:[1080,1920,'Story'],wide:[1200,628,'Wide']};
+const TEMPLATES=['showcase','photo','split','statement','tips','question','asis'];
+const loadedFonts=new Set();
+function loadFont(f){if(!fontOk(f)||loadedFonts.has(f))return;loadedFonts.add(f);const fam=f.replace(/ /g,'+');for(const q of ['',':wght@700',':wght@800']){const l=document.createElement('link');l.rel='stylesheet';l.href=`https://fonts.googleapis.com/css2?family=${fam}${q}&display=swap`;document.head.appendChild(l)}}
+async function fontsReady(...fs){for(const f of fs)loadFont(f);await Promise.race([Promise.all(fs.flatMap(f=>[document.fonts.load(`800 40px "${f}"`),document.fonts.load(`700 40px "${f}"`),document.fonts.load(`400 40px "${f}"`)])).catch(()=>{}),sleep(2500)])}
+const lum=h=>{const n=parseInt(h.slice(1),16),r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255;const f=x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4;return .2126*f(r)+.7152*f(g)+.0722*f(b)};
+const rgba=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`};
+function pal(b){const c={...(b?.colors||{})};for(const [k,v] of Object.entries({primary:'#1f4fff',secondary:'#0e1b3d',accent:'#ff2e7e',ink:'#111111',paper:'#ffffff'}))if(!hexOk(c[k]))c[k]=v;if(lum(c.ink)>.3)c.ink='#111111';if(lum(c.paper)<.6)c.paper='#ffffff';return c}
+function wrap(c,t,maxW){const ws=String(t).split(/\s+/).filter(Boolean),out=[];let l='';for(const w of ws){const tt=l?l+' '+w:w;if(c.measureText(tt).width>maxW&&l){out.push(l);l=w}else l=tt}if(l)out.push(l);return out}
+function fit(c,text,fam,wt,maxW,maxH,maxS,minS,lh=1.06){let s=Math.round(maxS);for(;s>minS;s-=2){c.font=`${wt} ${s}px "${fam}", sans-serif`;const L=wrap(c,text,maxW);if(L.length*s*lh<=maxH&&L.every(x=>c.measureText(x).width<=maxW*1.02))return {L,s,lh,font:c.font}}c.font=`${wt} ${minS}px "${fam}", sans-serif`;return {L:wrap(c,text,maxW),s:minS,lh,font:c.font}}
+const hOf=f=>f?f.L.length*f.s*f.lh:0;
+function draw(c,f,x,y,color,align='left',W=0){if(!f)return y;c.font=f.font;c.fillStyle=color;c.textAlign=align;f.L.forEach((l,i)=>c.fillText(l,align==='center'?W/2:x,y+i*f.s*f.lh));c.textAlign='left';return y+hOf(f)}
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
+function pill(c,text,x,y,bg,fg,fam,size){c.font=`700 ${size}px "${fam}", sans-serif`;const w=c.measureText(text).width+size*1.6,h=size*2;c.fillStyle=bg;rr(c,x,y,w,h,h/2);c.fill();c.fillStyle=fg;c.fillText(text,x+size*.8,y+size*.5);return h}
+function cover(c,img,x,y,w,h){const s=Math.max(w/img.width,h/img.height),iw=img.width*s,ih=img.height*s;c.save();c.beginPath();c.rect(x,y,w,h);c.clip();c.drawImage(img,x+(w-iw)/2,y+(h-ih)/2,iw,ih);c.restore()}
+const on=(C,bg)=>lum(bg)>.45?C.ink:'#ffffff';
+async function mark(c,b,x,y,h,color,plate){
+  const logo=b.logo?await loadImg(b.logo).catch(()=>null):null;
+  if(logo){const s=Math.min(h/logo.height,(h*4)/logo.width),w=logo.width*s,hh=logo.height*s;if(plate){c.fillStyle='rgba(255,255,255,.92)';rr(c,x-h*.25,y-h*.2,w+h*.5,hh+h*.4,h*.3);c.fill()}c.drawImage(logo,x,y,w,hh);return}
+  c.font=`700 ${Math.round(h*.62)}px "${b.fonts?.heading||'Inter'}", sans-serif`;c.fillStyle=color;c.fillText(b.name||'',x,y+h*.15)
+}
+async function paint(cv,b,g,size='square'){
+  const [W,H]=SIZES[size]||SIZES.square;cv.width=W;cv.height=H;const c=cv.getContext('2d');c.textBaseline='top';
+  const C=pal(b),hf=fontOk(b.fonts?.heading)?b.fonts.heading:'Space Grotesk',bf=fontOk(b.fonts?.body)?b.fonts.body:'Inter';await fontsReady(hf,bf);
+  const u=Math.min(W,H)/1080,pad=Math.round(76*u),wide=W>H*1.3;
+  const photo=await getImg(g.imageId);let t=g.template;if((t==='photo'||t==='split')&&!photo)t='statement';if(t==='asis'&&!photo)t='showcase';if(!TEMPLATES.includes(t))t=photo?'photo':'statement';
+  const head=g.headline||b.name,sub=g.sub||'',cta=g.cta||'';const mh=Math.round(64*u);
+  if(t==='asis'){cover(c,photo,0,0,W,H);return}
+  if(t==='showcase'){
+    const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#0b0b0d');bg.addColorStop(1,'#18140e');c.fillStyle=bg;c.fillRect(0,0,W,H);
+    let sd=7;for(const ch of String(head))sd=(sd*31+ch.charCodeAt(0))>>>0;const rnd=()=>((sd=(sd*1664525+1013904223)>>>0)/4294967296);
+    c.lineCap='round';c.lineJoin='round';for(let i=0;i<10;i++){c.strokeStyle=rgba(C.accent,.06+rnd()*.2);c.lineWidth=(.6+rnd()*1.8)*u;c.beginPath();let x=rnd()*W,y=rnd()*H*.3;c.moveTo(x,y);for(let k=0;k<5;k++){x+=(rnd()-.45)*W*.3;y+=rnd()*H*.25;c.lineTo(x,y)}c.stroke()}
+    const logo=b.logo?await loadImg(b.logo).catch(()=>null):null;const lh=Math.round((wide?80:110)*u),mw=W-pad*2;let y;
+    if(photo){const ph=H*(wide?.5:.44),s2=Math.min(mw/photo.width,ph/photo.height),iw=photo.width*s2,ih=photo.height*s2,ix=(W-iw)/2,iy=pad*.8;
+      c.save();c.shadowColor=rgba(C.accent,.5);c.shadowBlur=70*u;rr(c,ix,iy,iw,ih,22*u);c.fillStyle='#000';c.fill();c.restore();
+      c.save();rr(c,ix,iy,iw,ih,22*u);c.clip();c.drawImage(photo,ix,iy,iw,ih);c.restore();y=iy+ih+40*u}
+    const hfit=fit(c,head,hf,800,mw,H*(photo?.16:.34),(photo?92:128)*u,34*u,1.08),sfit=sub?fit(c,sub,bf,500,mw*.9,H*.1,36*u,22*u,1.3):null;
+    c.strokeStyle=rgba(C.accent,.85);c.lineWidth=2*u;const rule=yy=>{c.beginPath();c.moveTo(W/2-110*u,yy);c.lineTo(W/2+110*u,yy);c.stroke();c.fillStyle=C.accent;c.beginPath();c.arc(W/2,yy,5*u,0,7);c.fill()};
+    if(y===undefined){y=(H-lh-hOf(hfit)-(sfit?20*u+hOf(sfit):0))/2;rule(y-36*u)}
+    y=draw(c,hfit,0,y,'#ffffff','center',W);if(sfit)y=draw(c,sfit,0,y+20*u,C.accent,'center',W);if(!photo)rule(y+36*u);
+    if(logo){const sc=Math.min(lh/logo.height,(W*.5)/logo.width),lw=logo.width*sc,lhh=logo.height*sc;c.drawImage(logo,(W-lw)/2,H-pad*.6-lhh,lw,lhh)}
+    else{c.font=`700 ${Math.round(42*u)}px "${hf}", sans-serif`;c.fillStyle=C.accent;c.textAlign='center';c.fillText(b.name||'',W/2,H-pad-42*u);c.textAlign='left'}
+    return;
+  }
+  if(t==='photo'){
+    cover(c,photo,0,0,W,H);const gr=c.createLinearGradient(0,H*.3,0,H);gr.addColorStop(0,rgba(C.ink,0));gr.addColorStop(1,rgba(C.ink,.9));c.fillStyle=gr;c.fillRect(0,0,W,H);
+    const mw=wide?W*.62:W-pad*2;const hfit=fit(c,head,hf,800,mw,H*(wide?.42:.3),118*u,40*u),sfit=sub?fit(c,sub,bf,500,mw,H*.14,42*u,24*u,1.3):null;
+    const total=hOf(hfit)+(sfit?22*u+hOf(sfit):0)+(cta?34*u+76*u:0);let y=H-pad-total;
+    y=draw(c,hfit,pad,y,'#ffffff');if(sfit)y=draw(c,sfit,pad,y+22*u,'rgba(255,255,255,.9)');if(cta)pill(c,cta,pad,y+34*u,C.accent,on(C,C.accent),bf,38*u);
+    await mark(c,b,pad,pad*.8,mh,'#ffffff',true);
+  }else if(t==='split'){
+    c.fillStyle=C.paper;c.fillRect(0,0,W,H);
+    if(wide){cover(c,photo,0,0,W*.48,H);c.fillStyle=C.primary;c.fillRect(W*.48,0,10*u,H);const x=W*.48+pad,mw=W-x-pad;const hfit=fit(c,head,hf,800,mw,H*.45,110*u,36*u),sfit=sub?fit(c,sub,bf,500,mw,H*.2,40*u,22*u,1.3):null;let y=pad+mh+30*u;y=draw(c,hfit,x,y,C.ink);if(sfit)y=draw(c,sfit,x,y+18*u,rgba(C.ink,.8));if(cta)pill(c,cta,x,y+28*u,C.primary,on(C,C.primary),bf,34*u);await mark(c,b,x,pad,mh,C.ink)}
+    else{const ph=H*.58;cover(c,photo,0,0,W,ph);c.fillStyle=C.primary;c.fillRect(0,ph,W,14*u);const mw=W-pad*2;const hfit=fit(c,head,hf,800,mw,H*.2,100*u,36*u),sfit=sub?fit(c,sub,bf,500,mw,H*.09,38*u,22*u,1.3):null;let y=ph+14*u+pad*.7;y=draw(c,hfit,pad,y,C.ink);if(sfit)y=draw(c,sfit,pad,y+16*u,rgba(C.ink,.8));if(cta)pill(c,cta,pad,Math.min(y+26*u,H-pad-76*u),C.primary,on(C,C.primary),bf,34*u);await mark(c,b,pad,pad*.7,mh,'#fff',true)}
+  }else if(t==='tips'){
+    c.fillStyle=C.paper;c.fillRect(0,0,W,H);const fh=Math.round(120*u);c.fillStyle=C.primary;c.fillRect(0,H-fh,W,fh);
+    const mw=W-pad*2;const hfit=fit(c,head,hf,800,mw,H*.24,96*u,36*u);let y=draw(c,hfit,pad,pad,C.ink)+40*u;
+    const items=String(sub).split(/\s*\|\s*|\n/).filter(Boolean).slice(0,4);const avail=H-fh-pad*.6-y,each=avail/Math.max(items.length,1);const r=30*u;
+    items.forEach((it,i)=>{const yy=y+i*each;c.fillStyle=C.accent;c.beginPath();c.arc(pad+r,yy+r,r,0,7);c.fill();c.fillStyle=on(C,C.accent);c.font=`800 ${Math.round(r*1.1)}px "${hf}", sans-serif`;c.textAlign='center';c.fillText(String(i+1),pad+r,yy+r*.42);c.textAlign='left';const f=fit(c,it,bf,600,mw-r*2-26*u,each-14*u,44*u,22*u,1.25);draw(c,f,pad+r*2+26*u,yy+4*u,C.ink)});
+    await mark(c,b,pad,H-fh+(fh-mh*.8)/2,mh*.8,on(C,C.primary));if(cta){c.font=`700 ${Math.round(34*u)}px "${bf}", sans-serif`;c.fillStyle=on(C,C.primary);c.textAlign='right';c.fillText(cta+' →',W-pad,H-fh+(fh-34*u)/2);c.textAlign='left'}
+  }else if(t==='question'){
+    c.fillStyle=C.ink;c.fillRect(0,0,W,H);c.font=`800 ${Math.round(H*.9)}px "${hf}", sans-serif`;c.fillStyle=rgba(C.accent,.2);c.textAlign='right';c.fillText('?',W+H*.05,H*.02);c.textAlign='left';
+    const mw=W-pad*2;const hfit=fit(c,head,hf,800,mw*(wide?.75:1),H*.42,120*u,40*u),sfit=sub?fit(c,sub,bf,500,mw*.9,H*.16,42*u,24*u,1.3):null;
+    let y=(H-hOf(hfit)-(sfit?hOf(sfit)+24*u:0))/2;y=draw(c,hfit,pad,y,'#ffffff');if(sfit)y=draw(c,sfit,pad,y+24*u,'rgba(255,255,255,.82)');
+    await mark(c,b,pad,H-pad-mh,mh,'#ffffff');if(cta){c.font=`700 ${Math.round(36*u)}px "${bf}", sans-serif`;c.fillStyle=C.accent;c.textAlign='right';c.fillText(cta+' →',W-pad,H-pad-mh*.6);c.textAlign='left'}
+  }else{
+    c.fillStyle=C.primary;c.fillRect(0,0,W,H);c.fillStyle=C.accent;c.beginPath();c.arc(W*.95,H*.06,Math.min(W,H)*.34,0,7);c.fill();c.fillStyle=rgba(C.secondary,.5);c.beginPath();c.arc(W*.02,H*1.02,Math.min(W,H)*.22,0,7);c.fill();
+    const tc=on(C,C.primary),mw=W-pad*2;const hfit=fit(c,head,hf,800,mw*(wide?.8:.92),H*.42,124*u,40*u),sfit=sub?fit(c,sub,bf,500,mw*.9,H*.15,42*u,24*u,1.3):null;
+    let y=H*(wide?.24:.3);y=draw(c,hfit,pad,y,tc);if(sfit)y=draw(c,sfit,pad,y+24*u,tc===C.ink?rgba(C.ink,.85):'rgba(255,255,255,.88)');if(cta)pill(c,cta,pad,y+36*u,C.paper,C.ink,bf,36*u);
+    await mark(c,b,pad,H-pad-mh,mh,tc);
+  }
+}
+async function download(cv,name){
+  const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  if(K.dl){try{await K.dl.save({filename:name,data:blob});return}catch(e){if(e&&e.code==='cancelled')return}}
+  const w=$('#sheet')||document.body;toast('Downloads are blocked here. Right-click the image and choose “Save image”.',5000);
+}
+
+/* ---------- prompts ---------- */
+function brief(b){
+  const imgs=imagesOf(b.id);
+  const photos=imgs.map(i=>{const p=(b.products||[]).find(x=>x.imageId===i.id);return `${i.id}: ${i.kind==='post'?'finished post design that already has its own text ("'+(i.name||'').slice(0,60)+'"); only use with template asis':p?'product photo of '+p.name+(p.price?' ('+p.price+')':''):(i.name||i.kind+' photo')}`}).join('\n');
+  return `BRAND: ${b.name}${b.tagline?' — '+b.tagline:''}
+About: ${b.summary}
+Industry: ${b.industry}${b.location?' | Location: '+b.location:''}
+Voice: ${(b.voice?.adjectives||[]).join(', ')}. ${b.voice?.description||''} Example: "${b.voice?.sample||''}"
+Audience: ${(b.audience||[]).join('; ')}
+Offers: ${(b.offers||[]).join('; ')}
+Products: ${(b.products||[]).map(p=>p.name+(p.price?' ('+p.price+')':'')+(p.pitch?' – '+p.pitch:'')).join('; ')||'n/a'}
+What makes them different: ${(b.usps||[]).join('; ')}
+Calls to action: ${(b.ctas||[]).join('; ')}
+SEO keywords: ${(b.keywords||[]).join(', ')}
+Content themes: ${(b.pillars||[]).join('; ')}
+Avoid: ${(b.donts||[]).join('; ')}
+Website: ${b.url}${b.phone?' | Phone: '+b.phone:''}
+PHOTOS AVAILABLE (use the id exactly, or "" for none):
+${photos||'none'}
+RULES: Write in the brand's voice. Never invent prices, discounts, reviews, testimonials, awards, statistics or guarantees that are not in this brief. Plain, human language; no clichés like "elevate" or "unlock".`;
+}
+const GRAPHIC=`"graphic":{"template":"showcase|photo|split|statement|tips|question|asis","imageId":"a photo id or ''","headline":"max 8 words","sub":"max 16 words; for tips: 3 short items separated by |","cta":"2-4 words"}  (showcase = premium dark design with the photo above a centered headline; photo/split need an imageId; asis posts a finished design image unchanged; feature products often when photos exist)`;
+function promptFor(tool,b,{topic,count,platforms}){
+  const t=topic?`Focus: ${topic}.`:'Pick the strongest angles from the content themes and products.';
+  if(tool==='social')return `${brief(b)}\n\nTASK: Write ${count} different social posts. Platforms to use, in rotation: ${platforms.join(', ')}. ${t}\nPlatform rules: ${platforms.map(p=>p+': '+NORMS[p]).join(' ')}\nReply with only a JSON array of {"platform":"","hook":"first line that stops the scroll","caption":"full caption","hashtags":["#tag"],${GRAPHIC}}`;
+  if(tool==='ads')return `${brief(b)}\n\nTASK: Write ${count} Facebook/Instagram ad variants for A/B testing, each with a different angle (problem, benefit, product spotlight, offer, curiosity). ${t}\nprimaryText 40-110 words; headline max 40 characters; description max 30 characters; cta one of Learn More, Shop Now, Sign Up, Book Now, Contact Us, Get Quote.\nReply with only a JSON array of {"angle":"","primaryText":"","headline":"","description":"","cta":"",${GRAPHIC}}`;
+  if(tool==='google')return `${brief(b)}\n\nTASK: Write ${count} Google responsive search ad(s). ${t} Each has 10 headlines of at most 30 characters and 4 descriptions of at most 90 characters, using the SEO keywords naturally.\nReply with only a JSON array of {"theme":"","headlines":[""],"descriptions":[""]}`;
+  if(tool==='email')return `${brief(b)}\n\nTASK: Write a ${count}-email sequence. ${topic?'Goal: '+topic+'.':'Goal: turn new subscribers into customers.'} Each email: subject max 50 characters, preview max 90 characters, body 80-170 words of plain text with one clear call to action, signed from ${b.name}.\nReply with only a JSON object {"name":"","emails":[{"sendDay":0,"subject":"","preview":"","body":""}]}`;
+  if(tool==='blog')return `${brief(b)}\n\nTASK: Write one SEO blog article of 800-1200 words. ${topic?'Topic: '+topic+'.':'Pick a topic real customers search for, based on the keywords.'} Use clear ## headings, short paragraphs, a FAQ section with 3-4 questions at the end (good for Google and AI search), and a closing call to action.\nReply with only a JSON object {"title":"max 60 characters","metaDescription":"max 155 characters","slug":"","primaryKeyword":"","keywords":[""],"body":"markdown"}`;
+}
+
+/* ---------- views ---------- */
+function refresh(){
+  if(!S.loaded)return;
+  const sel=$('#brandSel');sel.innerHTML=S.brands.length?S.brands.map(b=>`<option value="${esc(b.id)}" ${b.id===brand()?.id?'selected':''}>${esc(b.name)}</option>`).join('')+'<option value="__new">+ Add a brand</option>':'<option>No brand yet</option>';
+  sel.disabled=!S.brands.length;
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===S.view));
+  const app=$('#app');
+  if(!S.onboard&&S.view==='create'&&app.dataset.v==='create'&&app.dataset.bid===brand()?.id&&(S.results||S.busy)){renderSavedStrip();renderIdeas();return}
+  app.dataset.v=S.view;app.dataset.bid=brand()?.id||'';
+  if(S.onboard||!S.brands.length)return viewOnboard(app);
+  if(S.view==='calendar')return viewCal(app);
+  if(S.view==='brands')return viewBrands(app);
+  if(S.view==='leads')return viewLeads(app);
+  viewCreate(app);
+}
+function viewOnboard(app){
+  const o=S.onboard||{stage:'start'};
+  if(o.stage==='working'){
+    app.innerHTML=`<section class="hero"><h1>Learning ${esc(new URL(o.url).hostname)}</h1><p>This takes about a minute. You can watch it work.</p>
+    <div class="progress"><div class="bar"><i style="width:${Math.round((o.at+.5)/o.steps.length*100)}%"></i></div><ul style="margin:0;padding:0;display:grid;gap:6px">${o.steps.map((s,i)=>`<li class="${i<o.at?'done':i===o.at?'now':''}">${esc(s)}</li>`).join('')}</ul></div></section>`;return;
+  }
+  if(o.stage==='review'){
+    const b=S.brands.find(x=>x.id===o.bid);if(!b){app.innerHTML='<p class="muted">Saving…</p>';return}
+    const imgs=imagesOf(b.id);
+    app.innerHTML=`<section style="display:grid;gap:22px"><div><p class="muted" style="margin:0 0 6px">Here’s what I learned</p><h1>${esc(b.name)}</h1>${b.tagline?`<p style="font-size:19px;margin:8px 0 0">${esc(b.tagline)}</p>`:''}</div>
+    <div class="learned"><div class="card" style="display:grid;gap:12px"><p style="margin:0">${esc(b.summary)}</p><div><b>Sounds like:</b> ${(b.voice?.adjectives||[]).map(a=>`<span class="tag">${esc(a)}</span>`).join('')}</div>${b.voice?.sample?`<p class="muted" style="margin:0">“${esc(b.voice.sample)}”</p>`:''}<div><b>Talks to:</b> ${esc((b.audience||[]).join(', '))}</div></div>
+    <div class="card" style="display:grid;gap:12px"><div><b>Colors</b><div class="sw" style="margin-top:6px">${Object.values(pal(b)).map(c=>`<span style="background:${esc(c)}" title="${esc(c)}"></span>`).join('')}</div></div><div><b>Fonts:</b> ${esc(b.fonts.heading)} / ${esc(b.fonts.body)}</div><div><b>Photos found:</b> ${imgs.length}<div class="thumbs" style="margin-top:6px">${imgs.slice(0,8).map(i=>`<img alt="" src="${esc(i.data)}">`).join('')}</div>${imgs.length?'':'<p class="small muted">No usable photos found. You can upload some in Brands.</p>'}</div></div></div>
+    <div class="card" style="display:grid;gap:14px"><h2>How should posts go out?</h2><div class="choice"><button data-mode="review" class="${b.mode!=='auto'?'on':''}"><b>Let me approve each post</b>Posts wait in the calendar until you tap Approve.</button><button data-mode="auto" class="${b.mode==='auto'?'on':''}"><b>Post automatically</b>Posts are approved for you and go out on schedule. You can still edit or pause any of them.</button></div><p class="small muted" style="margin:0">You can change this anytime in Brands. Publishing to social accounts switches on once Buffer is connected.</p></div>
+    <div class="row"><button class="btn go" id="startBtn">Looks good — start creating</button><button class="btn" id="fixBtn">Fix something</button></div></section>`;
+    app.querySelectorAll('[data-mode]').forEach(x=>x.onclick=async()=>{await put('brands',{...b,mode:x.dataset.mode});toast(x.dataset.mode==='auto'?'Posts will be approved automatically.':'You’ll approve each post.')});
+    $('#startBtn').onclick=()=>{S.onboard=null;go('create')};$('#fixBtn').onclick=()=>{S.onboard=null;go('brands')};return;
+  }
+  app.innerHTML=`<section class="hero"><h1>One click and your marketing strikes.</h1><p>Paste a website. Bolt learns the brand, grabs the product photos, and makes posts, ads and emails that sound like them.</p>
+  ${o.stage==='error'?`<div class="note">${esc(o.msg)}</div>`:''}
+  <form class="bigform" id="urlForm"><input id="urlIn" placeholder="yourbusiness.com" autocomplete="url" value="${esc(o.url||'')}" aria-label="Website address" required><button class="btn go">Learn this brand</button></form>
+  ${S.noSave?'<p class="small warn">Saving is off in this view. Open this page in Claude while signed in to keep your work.</p>':''}
+  <div class="steps"><div><b>1</b>Paste any business website: yours or a client’s.</div><div><b>2</b>I learn the voice, colors, fonts and products.</div><div><b>3</b>Tap what you want. Posts come with images, ready to share.</div></div>
+  ${S.brands.length?'<p><button class="btn" id="cancelOb">Back to my brands</button></p>':''}</section>`;
+  $('#urlForm').onsubmit=e=>{e.preventDefault();const v=$('#urlIn').value.trim();if(v)learnBrand(v)};
+  $('#cancelOb')&&($('#cancelOb').onclick=()=>{S.onboard=null;refresh()});
+}
+function renderTour(){
+  const el=$('#tour');if(!el)return;const me=BOLT.me()||{};if(localGet('tourDone'))return el.innerHTML='';
+  const b=brand();const mine=S.posts.filter(p=>p.brandId===b.id);
+  const steps=[
+    {done:S.brands.length>0,t:'Learn your brand',s:'Bolt read your website and learned your voice and colors.'},
+    {done:!!me.buffer,t:'Connect Buffer',s:'So Bolt can post to your Facebook, Instagram, LinkedIn and more.',a:'Connect',f:()=>BOLT.openSettings()},
+    {done:!!(b.channels&&Object.values(b.channels).some(v=>v&&v!=='none')),t:'Pick your social accounts',s:'Choose which pages this brand posts to.',a:'Choose',f:()=>{S.openChan=true;go('brands')}},
+    {done:mine.length>0,t:'Make your first posts',s:'Tap Social posts below. Bolt writes them with images.',a:'Start',f:()=>{S.tool='social';S.results=null;$('#app').dataset.v='';refresh();setTimeout(()=>$('#panel')&&$('#panel').scrollIntoView({behavior:'smooth'}),50)}},
+    {done:mine.some(p=>['approved','scheduled','sent'].includes(p.status)),t:'Approve a post',s:'Open the Calendar and tap Approve. It goes out on schedule.',a:'Open calendar',f:()=>go('calendar')}
+  ];
+  const n=steps.filter(x=>x.done).length;if(n===steps.length){localSet('tourDone','1');return el.innerHTML=''}
+  el.innerHTML=`<div class="card" style="display:grid;gap:10px;border:2px solid var(--hot)"><div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Get set up: ${n} of ${steps.length} done</h2><button class="btn sm" id="tourX">Hide</button></div>
+  <div class="bar"><i style="width:${n/steps.length*100}%"></i></div>
+  <ol style="margin:0;padding:0;list-style:none;display:grid;gap:8px">${steps.map((x,i)=>`<li class="row" style="justify-content:space-between;gap:10px"><span><b>${x.done?'✓':i+1+'.'} ${x.t}</b><br><span class="small muted">${x.s}</span></span>${!x.done&&x.a?`<button class="btn sm ${steps.findIndex(y=>!y.done)===i?'go':''}" data-tour="${i}">${x.a}</button>`:''}</li>`).join('')}</ol></div>`;
+  el.querySelectorAll('[data-tour]').forEach(x=>x.onclick=()=>steps[+x.dataset.tour].f());
+  $('#tourX').onclick=()=>{localSet('tourDone','1');el.innerHTML=''};
+}
+function viewCreate(app){
+  const b=brand();
+  app.innerHTML=`<section style="display:grid;gap:18px"><div><p class="muted" style="margin:0 0 4px">Making marketing for <b>${esc(b.name)}</b></p><h1>What do you want to make?</h1></div>
+  <div class="tiles">${Object.entries(TOOLS).filter(([k])=>k!=='google').map(([k,[t,s]])=>`<button class="tile ${S.tool===k?'on':''}" data-tool="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
+  <div id="tour"></div><div class="card panel" id="panel"></div><div id="out"></div><div id="ideasBox"></div><div id="savedStrip"></div></section>`;
+  app.querySelectorAll('[data-tool]').forEach(x=>x.onclick=()=>{S.tool=x.dataset.tool;S.results=null;app.dataset.v='';refresh()});
+  renderPanel();renderResults();renderSavedStrip();renderIdeas();renderTour();
+}
+function renderIdeas(){
+  const el=$('#ideasBox');if(!el)return;const b=brand();const today=ymd(new Date());const doc=S.ideas.find(i=>i.id===b.id+'_'+today);
+  el.innerHTML=`<div class="card" style="display:grid;gap:12px;margin-top:18px"><div class="row" style="justify-content:space-between"><h2>Today’s ideas</h2>${doc?'':'<button class="btn" id="getIdeas">Get today’s ideas</button>'}</div>
+  ${doc?`<div class="ideas">${(doc.items||[]).map((x,i)=>`<div class="idea"><span class="plat">${esc(TOOLS[x.tool]?.[0]||'Idea')}</span><b>${esc(x.title)}</b><span class="small muted">${esc(x.why)}</span><div><button class="btn sm" data-idea="${i}">Make it</button></div></div>`).join('')}</div>`:`<p class="muted small" style="margin:0" id="ideaNote">Fresh post, ad and email ideas for ${esc(b.name)}, tuned to this week. New ones every day.</p>`}</div>`;
+  $('#getIdeas')&&($('#getIdeas').onclick=async e=>{e.target.disabled=true;$('#ideaNote').textContent='Thinking up ideas…';
+    try{const d=new Date();const r=await ask(`${brief(b)}\n\nTODAY: ${d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}.\nSuggest 5 fresh marketing ideas for this brand for today and this week: mostly social posts, plus one ad, one email or one blog topic. Use holidays or seasonal moments in the next 3 weeks only when they fit the brand.\nReply with only a JSON array of {"title":"short idea name","tool":"social|ads|email|blog","topic":"one-sentence brief for the writer","why":"why it works, under 15 words"}`,{modelTier:'quick',cache:false});
+      const items=(Array.isArray(r)?r:[]).slice(0,6).filter(x=>x&&x.title).map(x=>({title:String(x.title),tool:TOOLS[x.tool]?x.tool:'social',topic:String(x.topic||x.title),why:String(x.why||'')}));
+      await put('ideas',{id:b.id+'_'+today,brandId:b.id,date:today,items,createdAt:Date.now()});
+      for(const old of S.ideas.filter(i=>i.brandId===b.id&&i.date<today))del('ideas',old.id);
+      if(!cols)renderIdeas();
+    }catch(x){$('#ideaNote').textContent=sampleMsg(x);e.target.disabled=false}});
+  el.querySelectorAll('[data-idea]').forEach(x=>x.onclick=()=>{const it=doc.items[+x.dataset.idea];S.tool=it.tool;S.topic=it.topic;S.results=null;$('#app').dataset.v='';refresh();$('#panel')?.scrollIntoView({behavior:'smooth',block:'center'})});
+}
+function chipsHTML(list,sel,attr){return `<div class="chips">${list.map(p=>`<button type="button" class="chip ${sel.includes(p)?'on':''}" data-${attr}="${esc(p)}">${esc(p)}</button>`).join('')}</div>`}
+function renderPanel(){
+  const p=$('#panel'),tool=S.tool;const isMonth=tool==='month';
+  if(tool==='seo'){const b=brand();p.innerHTML=`<label>Website to check<input id="seoUrl" value="${esc(S.seoUrl||b.url)}" placeholder="yourbusiness.com"></label><p class="small muted" style="margin:0">Checks the page the way Google and AI search tools see it, then gives you a score and easy fixes.</p><div class="row"><button class="btn go" id="goBtn">Check this site</button><span id="status" class="muted" role="status"></span></div>`;
+    $('#seoUrl').oninput=e=>S.seoUrl=e.target.value;$('#goBtn').onclick=()=>runSEO($('#seoUrl').value.trim());if(S.busy){$('#goBtn').disabled=true;$('#status').textContent=S.busyText||''}return}
+  const countOpts={social:[3,6,9],ads:[3,5],google:[1,2],email:[3,5,7],blog:[1]}[tool]||[3];if(!countOpts.includes(S.count))S.count=countOpts[0];
+  p.innerHTML=`${tool==='ads'?`<div class="row"><button class="chip ${S.adKind!=='google'?'on':''}" data-ak="meta">Facebook & Instagram</button><button class="chip ${S.adKind==='google'?'on':''}" data-ak="google">Google search</button></div>`:''}
+  ${tool==='social'||isMonth?`<div><b>Where will you post?</b>${chipsHTML(PLATFORMS,S.platforms,'pf')}</div>`:''}
+  ${isMonth?`<div><b>How often?</b>${chipsHTML(['3 a week','5 a week','Every day'],[{3:'3 a week',5:'5 a week',7:'Every day'}[S.perWeek]],'pw')}</div>`:''}
+  <label>Anything specific? <span class="muted" style="font-weight:400">(optional)</span><input id="topic" placeholder="${isMonth?'e.g. holiday season, new menu, grand opening':'e.g. holiday sale, our new product, why choose us'}" value="${esc(S.topic)}"></label>
+  ${countOpts.length>1&&!isMonth?`<div class="row"><b>How many?</b>${chipsHTML(countOpts.map(String),[String(S.count)],'ct')}</div>`:''}
+  <div class="row"><button class="btn go" id="goBtn">${isMonth?'Plan my next 30 days':'Create'}</button><button class="btn" id="stopBtn" hidden>Stop</button><span id="status" class="muted" role="status"></span></div>`;
+  p.querySelectorAll('[data-pf]').forEach(x=>x.onclick=()=>{const v=x.dataset.pf;S.platforms=S.platforms.includes(v)?S.platforms.filter(y=>y!==v):[...S.platforms,v];if(!S.platforms.length)S.platforms=[v];renderPanel()});
+  p.querySelectorAll('[data-pw]').forEach(x=>x.onclick=()=>{S.perWeek={'3 a week':3,'5 a week':5,'Every day':7}[x.dataset.pw];renderPanel()});
+  p.querySelectorAll('[data-ct]').forEach(x=>x.onclick=()=>{S.count=+x.dataset.ct;renderPanel()});
+  p.querySelectorAll('[data-ak]').forEach(x=>x.onclick=()=>{S.adKind=x.dataset.ak;S.results=null;renderPanel();renderResults()});
+  $('#topic').oninput=e=>S.topic=e.target.value;
+  $('#goBtn').onclick=()=>isMonth?planMonth():create();
+  if(S.busy){$('#goBtn').disabled=true;$('#stopBtn').hidden=false;$('#status').textContent=S.busyText||'Working…'}
+  $('#stopBtn').onclick=()=>S.ctl&&S.ctl.abort();
+}
+async function seoAudit(url){
+  if(!/^https?:\/\//i.test(url))url='https://'+url;
+  const home=await fetchPage(url);if(!home||!home.ok)throw {message:home&&home.error?('The site said: '+home.error):'That site didn’t answer.'};
+  const origin=new URL(url).origin;const txt=r=>r&&r.ok&&!/^\s*</.test(r.html||'')?r.html:'';
+  const [rob,smap,llms]=await Promise.all(['/robots.txt','/sitemap.xml','/llms.txt'].map(pth=>fetchPage(origin+pth).catch(()=>null)));
+  const robots=/user-agent/i.test(txt(rob)),sitemap=/sitemap:/i.test(txt(rob))||/<(urlset|sitemapindex)/i.test((smap&&smap.ok&&smap.html)||''),llm=!!txt(llms)&&txt(llms).length>40;
+  const d=new DOMParser().parseFromString(home.html,'text/html');const meta=n=>(d.querySelector(`meta[name="${n}"]`)||d.querySelector(`meta[property="${n}"]`))?.getAttribute('content')||'';
+  const title=(d.title||'').trim(),desc=meta('description').trim();const h1=[...d.querySelectorAll('h1')].map(h=>h.textContent.replace(/\s+/g,' ').trim()).filter(Boolean);const h2=d.querySelectorAll('h2').length;
+  const imgs=[...d.querySelectorAll('img')],noAlt=imgs.filter(i=>!(i.getAttribute('alt')||'').trim()).length;
+  const types=new Set();const walk=o=>{if(!o||typeof o!=='object')return;if(Array.isArray(o))return o.forEach(walk);if(o['@type'])[].concat(o['@type']).forEach(t=>types.add(String(t)));Object.values(o).forEach(walk)};for(const sc of d.querySelectorAll('script[type="application/ld+json"]')){try{walk(JSON.parse(sc.textContent))}catch{}}
+  const links=[...d.querySelectorAll('a[href]')].map(a=>{try{return new URL(a.getAttribute('href'),url)}catch{return null}}).filter(Boolean);const internal=links.filter(l=>l.origin===origin).length;
+  const hasPhone=links.some(l=>l.protocol==='tel:')||/\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}/.test(home.html),hasMail=links.some(l=>l.protocol==='mailto:');
+  const faq=types.has('FAQPage')||[...d.querySelectorAll('h2,h3')].some(h=>/faq|frequently asked/i.test(h.textContent));
+  const noindex=/noindex/i.test(meta('robots'));const headTxt=[...d.querySelectorAll('h1,h2,h3')].map(h=>h.textContent.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,25);
+  d.querySelectorAll('script,style,noscript,svg,template').forEach(e=>e.remove());const body=(d.body?.textContent||'').replace(/\s+/g,' ').trim();const words=body.split(' ').filter(Boolean).length;
+  const C=[
+    ['Page title',title.length>=20&&title.length<=65,title?`${title.length} characters: “${title.slice(0,70)}”`:'Missing',10],
+    ['Google description',desc.length>=70&&desc.length<=160,desc?`${desc.length} characters`:'Missing',8],
+    ['One main heading (H1)',h1.length===1,h1.length?`${h1.length} found`:'None found',8],
+    ['Section headings (H2)',h2>=2,`${h2} found`,4],
+    ['Image descriptions (alt text)',!imgs.length||noAlt/imgs.length<.2,`${noAlt} of ${imgs.length} images missing one`,6],
+    ['Secure (https)',home.status<400&&url.startsWith('https'),url.startsWith('https')?'Yes':'No',8],
+    ['Works on phones (viewport)',!!d.querySelector('meta[name="viewport"]'),d.querySelector('meta[name="viewport"]')?'Yes':'Missing',8],
+    ['Not hidden from Google',!noindex,noindex?'Page says “noindex”':'OK',10],
+    ['Business details for Google (schema)',[...types].some(t=>/Organization|LocalBusiness|Product|Store|Restaurant|Service|Person|WebSite/i.test(t)),types.size?[...types].slice(0,6).join(', '):'None',8],
+    ['FAQ section',faq,faq?'Found':'None',6],
+    ['Enough words on the page',words>=300,`${words} words`,6],
+    ['Links to other pages',internal>=5,`${internal} internal links`,4],
+    ['Social share preview',!!(meta('og:title')&&meta('og:image')),meta('og:image')?'Has an image':'Missing',5],
+    ['Phone or email visible',hasPhone||hasMail,hasPhone||hasMail?'Yes':'Not found',4],
+    ['robots.txt file',robots,robots?'Found':'Missing',3],
+    ['Sitemap',sitemap,sitemap?'Found':'Missing',4],
+    ['AI guide file (llms.txt)',llm,llm?'Found':'Missing',2],
+    ['Page weight',(home.bytes||0)<600000,`${Math.round((home.bytes||0)/1024)} KB of HTML`,3]
+  ].map(([name,pass,detail,w])=>({name,pass:!!pass,detail,w}));
+  const score=Math.round(C.reduce((a,c)=>a+(c.pass?c.w:0),0)/C.reduce((a,c)=>a+c.w,0)*100);
+  return {url,score,checks:C,title,desc,h1,headTxt,excerpt:body.slice(0,3000)};
+}
+async function runSEO(url){
+  if(!url)return;const b=brand();S.ctl=new AbortController();setBusy(true,'Reading the site…');
+  try{
+    const a=await seoAudit(url);setBusy(true,'Writing your fixes… (about 30 seconds)');
+    const pr=`You are an SEO expert explaining to a small-business owner. No jargon; if you must use a term, explain it in a few words.
+WEBSITE: ${a.url}
+SCORE: ${a.score}/100
+CHECKS: ${a.checks.map(c=>(c.pass?'PASS ':'FAIL ')+c.name+' — '+c.detail).join('; ')}
+TITLE: ${a.title}
+DESCRIPTION: ${a.desc}
+HEADINGS: ${a.headTxt.join(' | ')}
+PAGE TEXT: ${a.excerpt}
+Reply with only JSON: {"summary":"2-3 plain sentences on how the site is doing","fixes":[{"priority":"High|Medium|Low","issue":"","why":"why it matters for getting customers","how":"steps a beginner can follow"}],"newTitle":"max 60 characters","newDescription":"max 155 characters","keywords":["8 phrases real customers search"],"aiSearch":["3-5 tips to get recommended by ChatGPT, Google AI and other AI search"],"contentIdeas":["5 page or blog ideas"]}
+Up to 8 fixes, biggest impact first. Base everything on the data; don't invent numbers.`;
+    const r=await ask(pr,{signal:S.ctl.signal,cache:false});
+    S.results={tool:'seo',data:{...a,ai:r,excerpt:undefined},brandId:b.id};setBusy(false,'');renderResults();
+  }catch(e){setBusy(false,e.code==='cancelled'?'Stopped.':e.code&&!e.message?sampleMsg(e):(e.code in {not_granted:1,rate_limited:1,invalid_json:1,refused:1}?sampleMsg(e):mcpMsg(e)))}
+}
+function seoHTML(d){const ai=d.ai||{};const fails=d.checks.filter(c=>!c.pass),passes=d.checks.filter(c=>c.pass);
+  return `<div class="card" style="display:grid;gap:16px"><div class="score"><b style="color:${d.score>=80?'var(--ok)':d.score>=55?'var(--warn)':'#d33'}">${d.score}</b><div><h2>SEO score for ${esc(new URL(d.url).hostname)}</h2><p style="margin:4px 0 0">${esc(ai.summary||'')}</p></div></div>
+  ${(ai.fixes||[]).length?`<div style="display:grid;gap:10px"><h3>Fix these first</h3>${ai.fixes.map(f=>`<div class="fix ${esc(f.priority)}"><b>${esc(f.issue)}</b> <span class="small muted">${esc(f.priority)} priority</span><div class="small">${esc(f.why)}</div><div class="small"><b>How:</b> ${esc(f.how)}</div></div>`).join('')}</div>`:''}
+  ${ai.newTitle?`<div style="display:grid;gap:6px"><h3>Better title and Google description</h3><div><b>Title</b> <span class="small muted">${String(ai.newTitle).length}/60</span><br>${esc(ai.newTitle)}</div><div><b>Description</b> <span class="small muted">${String(ai.newDescription||'').length}/155</span><br>${esc(ai.newDescription)}</div><div><button class="btn sm" data-cp="meta">Copy both</button></div></div>`:''}
+  ${(ai.aiSearch||[]).length?`<div><h3>Get found by AI search (ChatGPT, Google AI)</h3><ul>${ai.aiSearch.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
+  <div class="f2"><div><h3>Keywords to target</h3>${(ai.keywords||[]).map(k=>`<span class="tag">${esc(k)}</span>`).join('')}</div><div><h3>Content ideas</h3><ul style="margin:4px 0">${(ai.contentIdeas||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>
+  <div><h3>All checks (${passes.length} passed, ${fails.length} to fix)</h3><div class="checks">${[...fails,...passes].map(c=>`<div class="${c.pass?'pass':'fail'}"><b>${esc(c.name)}</b>${esc(c.detail)}</div>`).join('')}</div></div></div>`}
+
+function setBusy(on,text){S.busy=on;S.busyText=text||'';const g=$('#goBtn');if(g){g.disabled=on;$('#stopBtn').hidden=!on;$('#status').textContent=text||''}}
+async function create(){
+  const b=brand();const tool=S.tool==='ads'&&S.adKind==='google'?'google':S.tool;
+  S.ctl=new AbortController();setBusy(true,'Thinking… this usually takes 20–60 seconds.');
+  try{
+    const data=await ask(promptFor(tool,b,{topic:S.topic,count:S.count,platforms:S.platforms}),{signal:S.ctl.signal,cache:false,onText:({text})=>setBusy(true,'Writing… '+text.length.toLocaleString()+' characters')});
+    S.results={tool,data,brandId:b.id,at:Date.now()};setBusy(false,'');renderResults();
+  }catch(e){setBusy(false,e.code==='cancelled'?'Stopped.':sampleMsg(e))}
+}
+function gFix(g,b){g=g&&typeof g==='object'?{...g}:{};if(g.imageId&&!S.images.some(i=>i.id===g.imageId&&i.brandId===b.id))g.imageId='';if(!TEMPLATES.includes(g.template))g.template=g.imageId?'photo':'statement';return g}
+function renderResults(){
+  const out=$('#out');if(!out)return;const r=S.results;const b=brand();
+  if(!r||r.brandId!==b.id){out.innerHTML='';return}
+  const d=r.data;const list=Array.isArray(d)?d:[];
+  if(r.tool==='social'||r.tool==='ads'){
+    out.innerHTML=`<div class="row" style="justify-content:space-between;margin-top:8px"><h2>${r.tool==='ads'?'Your ads':'Your posts'}</h2>${r.tool==='social'?'<button class="btn" id="allCal">Add all to calendar</button>':''}</div><div class="grid">${list.map((x,i)=>`<article class="post" data-i="${i}"><canvas width="1080" height="1080" aria-label="Post image"></canvas><div class="body">
+      ${r.tool==='ads'?`<span class="plat">Ad · ${esc(x.angle)}</span><div class="cap">${esc(x.primaryText)}</div><div><b>${esc(x.headline)}</b><br><span class="small muted">${esc(x.description)} · Button: ${esc(x.cta)}</span></div>`:`<span class="plat">${esc(x.platform)}</span><div class="cap">${esc(x.caption)}</div><div class="small muted">${esc((x.hashtags||[]).join(' '))}</div>`}
+      </div><div class="acts"><button class="btn sm" data-a="copy">Copy text</button><button class="btn sm" data-a="dl">Download image</button><button class="btn sm" data-a="edit">Change design</button>${r.tool==='social'?'<button class="btn sm" data-a="cal">Add to calendar</button>':'<button class="btn sm" data-a="save">Save</button>'}</div></article>`).join('')}</div>`;
+    out.querySelectorAll('.post').forEach(el=>{const i=+el.dataset.i,x=list[i];x.graphic=gFix(x.graphic,b);paint(el.querySelector('canvas'),b,x.graphic,'square');
+      el.querySelectorAll('[data-a]').forEach(btn=>btn.onclick=async()=>{const a=btn.dataset.a;
+        if(a==='copy')copy(r.tool==='ads'?`${x.primaryText}\n\nHeadline: ${x.headline}\nDescription: ${x.description}\nButton: ${x.cta}`:`${x.caption}\n\n${(x.hashtags||[]).join(' ')}`);
+        if(a==='dl')download(el.querySelector('canvas'),slug(b.name)+'-'+(i+1)+'.png');
+        if(a==='edit')openPost({id:null,brandId:b.id,platform:x.platform||'Ad',caption:x.caption||x.primaryText,hashtags:x.hashtags||[],graphic:x.graphic,status:'draft'},g=>{x.graphic=g;paint(el.querySelector('canvas'),b,g,'square')});
+        if(a==='cal'){await addToCal([x]);btn.textContent='Added ✓';btn.disabled=true}
+        if(a==='save'){await put('saved',{id:rid(),brandId:b.id,tool:'ads',title:x.headline||'Ad',data:[x],createdAt:Date.now()});btn.textContent='Saved ✓';btn.disabled=true}
+      })});
+    $('#allCal')&&($('#allCal').onclick=async e=>{e.target.disabled=true;await addToCal(list);e.target.textContent='Added ✓'});
+    return;
+  }
+  if(r.tool==='seo'){out.innerHTML=`<div class="row" style="justify-content:space-between;margin:8px 0 12px"><h2>Report</h2><button class="btn" id="saveIt">Save report</button></div>`+seoHTML(d);
+    out.querySelector('[data-cp]')&&(out.querySelector('[data-cp]').onclick=()=>copy(`Title: ${d.ai.newTitle}\nDescription: ${d.ai.newDescription}`));
+    $('#saveIt').onclick=async e=>{await put('saved',{id:rid(),brandId:b.id,tool:'seo',title:'SEO check: '+new URL(d.url).hostname+' ('+d.score+')',data:d,createdAt:Date.now()});e.target.textContent='Saved ✓';e.target.disabled=true};return}
+  let html='';let copyAll='';
+  if(r.tool==='google'){html=list.map((a,i)=>`<div class="card" style="display:grid;gap:10px"><h3>Ad ${i+1}${a.theme?' · '+esc(a.theme):''}</h3><div><b>Headlines</b>${(a.headlines||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>30?'warn':'muted'}">${h.length}/30</span></div>`).join('')}</div><div><b>Descriptions</b>${(a.descriptions||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>90?'warn':'muted'}">${h.length}/90</span></div>`).join('')}</div></div>`).join('');copyAll=list.map(a=>'HEADLINES\n'+(a.headlines||[]).join('\n')+'\n\nDESCRIPTIONS\n'+(a.descriptions||[]).join('\n')).join('\n\n---\n\n')}
+  if(r.tool==='email'){const em=(d&&d.emails)||[];html=`<h3>${esc(d.name||'Email series')}</h3>`+em.map((m,i)=>`<div class="card" style="display:grid;gap:6px"><span class="plat">Email ${i+1} · send on day ${esc(m.sendDay)}</span><b>${esc(m.subject)}</b><span class="small muted">${esc(m.preview)}</span><div class="long">${esc(m.body)}</div><div><button class="btn sm" data-copy="${i}">Copy this email</button></div></div>`).join('');copyAll=em.map(m=>`Subject: ${m.subject}\nPreview: ${m.preview}\n\n${m.body}`).join('\n\n---\n\n')}
+  if(r.tool==='blog'){const m=d.metaDescription||'';html=`<div class="card" style="display:grid;gap:10px"><h2>${esc(d.title)}</h2><div class="small"><b>Google description</b> <span class="${m.length>155?'warn':'muted'}">${m.length}/155</span><br>${esc(m)}</div><div class="small"><b>Page address:</b> /${esc(d.slug)} · <b>Main keyword:</b> ${esc(d.primaryKeyword)}</div><div class="long">${esc(d.body)}</div></div>`;copyAll=`# ${d.title}\n\n${d.body}`}
+  out.innerHTML=`<div class="row" style="justify-content:space-between;margin:8px 0 12px"><h2>Ready</h2><div class="row"><button class="btn" id="copyAll">Copy all</button><button class="btn" id="saveIt">Save</button></div></div><div style="display:grid;gap:14px">${html}</div>`;
+  $('#copyAll').onclick=()=>copy(copyAll);
+  out.querySelectorAll('[data-copy]').forEach(x=>x.onclick=()=>{const m=d.emails[+x.dataset.copy];copy(`Subject: ${m.subject}\nPreview: ${m.preview}\n\n${m.body}`)});
+  $('#saveIt').onclick=async e=>{await put('saved',{id:rid(),brandId:b.id,tool:r.tool,title:r.tool==='blog'?d.title:r.tool==='email'?(d.name||'Email series'):'Google ads',data:d,createdAt:Date.now()});e.target.textContent='Saved ✓';e.target.disabled=true};
+}
+function renderSavedStrip(){
+  const el=$('#savedStrip');if(!el)return;const b=brand();const items=S.saved.filter(s=>s.brandId===b.id).sort((a,c)=>c.createdAt-a.createdAt).slice(0,12);
+  el.innerHTML=items.length?`<details><summary>Saved items (${items.length})</summary><div style="display:grid;gap:8px">${items.map(s=>`<div class="row"><span style="flex:1"><b>${esc(s.title)}</b> <span class="small muted">${esc({ads:'Ad',google:'Google ads',email:'Emails',blog:'Article',seo:'SEO report'}[s.tool]||s.tool)} · ${new Date(s.createdAt).toLocaleDateString()}</span></span><button class="btn sm" data-open="${esc(s.id)}">Open</button><button class="btn sm" data-del="${esc(s.id)}">Delete</button></div>`).join('')}</div></details>`:'';
+  el.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const s=S.saved.find(y=>y.id===x.dataset.open);S.tool=s.tool==='google'?'ads':s.tool;S.adKind=s.tool==='google'?'google':'meta';S.results={tool:s.tool,data:s.data,brandId:s.brandId};$('#app').dataset.v='';refresh();$('#out')?.scrollIntoView({behavior:'smooth'})});
+  el.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{if(x.dataset.sure){del('saved',x.dataset.del)}else{x.dataset.sure=1;x.textContent='Tap again to delete'}});
+}
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'post';
+async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch{toast('Copy was blocked. Select the text and copy it yourself.')}}
+
+/* ---------- calendar ---------- */
+function freeDates(n){const b=brand();const taken=new Set(S.posts.filter(p=>p.brandId===b.id).map(p=>p.date));const out=[];const d=new Date();d.setDate(d.getDate()+1);while(out.length<n){const k=ymd(d);if(!taken.has(k)){out.push(k);taken.add(k)}d.setDate(d.getDate()+1)}return out}
+async function addToCal(list){const b=brand();const ds=freeDates(list.length);for(let i=0;i<list.length;i++){const x=list[i];await put('posts',{id:rid(),brandId:b.id,date:ds[i],time:'10:00',platform:x.platform||S.platforms[0],hook:x.hook||'',caption:x.caption||'',hashtags:x.hashtags||[],graphic:gFix(x.graphic,b),status:b.mode==='auto'?'approved':'draft',createdAt:Date.now()})}toast(list.length>1?`Added ${list.length} posts to the calendar`:'Added to the calendar');if(b.mode==='auto')syncBuffer(false)}
+async function planMonth(){
+  const b=brand();const days={3:[1,3,5],5:[1,2,3,4,5],7:[0,1,2,3,4,5,6]}[S.perWeek];const slots=[];const d=new Date();d.setDate(d.getDate()+1);
+  for(let i=0;i<30;i++){if(days.includes(d.getDay()))slots.push({date:ymd(d),platform:S.platforms[slots.length%S.platforms.length]});d.setDate(d.getDate()+1)}
+  S.ctl=new AbortController();const used=[];let made=0;
+  try{
+    for(let i=0;i<slots.length;i+=6){
+      const batch=slots.slice(i,i+6);setBusy(true,`Writing posts ${i+1}–${i+batch.length} of ${slots.length}… (each batch takes about a minute)`);
+      const pr=`${brief(b)}\n\nTASK: Write one social post for each slot below, keeping the slot's date and platform. Rotate through the content themes; about half the posts should feature products when photos exist. Mention seasonal moments only if they fall near the date. ${S.topic?'Overall focus this month: '+S.topic+'.':''}\nPlatform rules: ${[...new Set(batch.map(s=>s.platform))].map(p=>p+': '+NORMS[p]).join(' ')}\n${used.length?'Do NOT repeat these earlier hooks: '+used.join(' | '):''}\nSLOTS:\n${batch.map(s=>s.date+' '+s.platform).join('\n')}\nReply with only a JSON array of {"date":"YYYY-MM-DD","platform":"","pillar":"","hook":"","caption":"","hashtags":["#tag"],${GRAPHIC}}`;
+      const res=await ask(pr,{signal:S.ctl.signal,cache:false});
+      for(const [j,s] of batch.entries()){const x=(Array.isArray(res)?res:[]).find(y=>y.date===s.date)||res[j];if(!x)continue;used.push(x.hook||'');
+        await put('posts',{id:rid(),brandId:b.id,date:s.date,time:'10:00',platform:s.platform,pillar:x.pillar||'',hook:x.hook||'',caption:x.caption||'',hashtags:arr(x.hashtags),graphic:gFix(x.graphic,b),status:b.mode==='auto'?'approved':'draft',createdAt:Date.now()});made++}
+    }
+    setBusy(false,'');toast(`Planned ${made} posts. Opening your calendar.`);S.month=new Date();go('calendar');if(b.mode==='auto')syncBuffer(false);
+  }catch(e){setBusy(false,e.code==='cancelled'?`Stopped. ${made} posts were added.`:sampleMsg(e)+(made?` (${made} posts were added.)`:''))}
+}
+function viewCal(app){
+  const b=brand();const m=S.month,y=m.getFullYear(),mo=m.getMonth();const first=new Date(y,mo,1),n=new Date(y,mo+1,0).getDate();const today=ymd(new Date());
+  const posts=S.posts.filter(p=>p.brandId===b.id);const inMonth=posts.filter(p=>p.date&&p.date.startsWith(`${y}-${String(mo+1).padStart(2,'0')}`));
+  const need=inMonth.filter(p=>p.status==='draft').length;const ready=posts.filter(p=>p.status==='approved'&&p.date>=today).length;
+  let cells='';for(let i=0;i<first.getDay();i++)cells+='<div class="day empty off"></div>';
+  for(let dd=1;dd<=n;dd++){const k=ymd(new Date(y,mo,dd));const ps=posts.filter(p=>p.date===k);cells+=`<div class="day ${k===today?'today':''} ${k<today?'off':''} ${ps.length?'':'empty'}"><span class="n">${new Date(y,mo,dd).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span>${ps.map(p=>`<button class="pc ${esc(p.status)}" data-p="${esc(p.id)}"><b>${esc(p.platform)}</b><br>${esc((p.hook||p.caption||'').slice(0,60))}</button>`).join('')}</div>`}
+  app.innerHTML=`<section style="display:grid;gap:12px"><div class="row" style="justify-content:space-between"><h1>${first.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h1><div class="row"><button class="btn sm" id="prev" aria-label="Previous month">←</button><button class="btn sm" id="next" aria-label="Next month">→</button><button class="btn go" id="planBtn">Plan my month</button></div></div>
+  <div class="row" style="justify-content:space-between"><div class="legend"><span>Needs your OK</span><span class="a">Approved</span><span class="s">Scheduled in Buffer</span></div><div class="row">${need?`<button class="btn sm" id="approveAll">Approve all ${need} this month</button>`:''}${ready?`<button class="btn sm" id="sendBuf">Send ${ready} to Buffer</button>`:''}</div></div>
+  <p class="small muted" style="margin:0">${esc(b.name)} is set to <b>${b.mode==='auto'?'post automatically':'wait for your approval'}</b>. Approved posts are sent to Buffer, which publishes them at the scheduled time.</p>
+  <div class="cal">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(x=>`<div class="dh">${x}</div>`).join('')}${cells}</div>
+  ${posts.length?'':'<div class="note">Nothing planned yet. Tap “Plan my month” and I’ll fill the next 30 days.</div>'}</section>`;
+  $('#prev').onclick=()=>{S.month=new Date(y,mo-1,1);refresh()};$('#next').onclick=()=>{S.month=new Date(y,mo+1,1);refresh()};
+  $('#planBtn').onclick=()=>{S.tool='month';go('create')};
+  $('#approveAll')&&($('#approveAll').onclick=async e=>{e.target.disabled=true;for(const p of inMonth.filter(p=>p.status==='draft'))await put('posts',{...p,status:'approved'});toast('All approved');syncBuffer(true)});
+  $('#sendBuf')&&($('#sendBuf').onclick=e=>{e.target.disabled=true;syncBuffer(true)});
+  app.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>openPost(S.posts.find(p=>p.id===x.dataset.p)));
+}
+/* ---------- short videos (Reels / TikTok) ---------- */
+const VID={w:1080,h:1920,fps:30,secs:12};
+function vidMime(){for(const m of ['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return ''}
+function wrapLines(ctx,text,maxW){const words=String(text||'').split(/\s+/).filter(Boolean);const lines=[];let cur='';for(const w of words){const t=cur?cur+' '+w:w;if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=w}else cur=t}if(cur)lines.push(cur);return lines}
+function fitText(ctx,text,font,maxW,maxH,start,min){let s=start;for(;s>=min;s-=4){ctx.font=font(s);const ls=wrapLines(ctx,text,maxW);if(ls.length*s*1.12<=maxH)return {s,ls}}ctx.font=font(min);return {s:min,ls:wrapLines(ctx,text,maxW)}}
+const ease=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),3);
+function coverDraw(ctx,img,w,h,zoom,dx=0){const r=Math.max(w/img.width,h/img.height)*zoom;const iw=img.width*r,ih=img.height*r;ctx.drawImage(img,(w-iw)/2+dx,(h-ih)/2,iw,ih)}
+async function videoScript(b,p){
+  const r=await ask(`${brief(b)}\n\nTurn this social post into a 12-second vertical video script with on-screen text only (no voiceover).\nPOST: ${String(p.caption||'').slice(0,900)}\nHEADLINE: ${(p.graphic&&p.graphic.headline)||''}\n\nReply with JSON: {"hook":"scroll-stopping opener, max 6 words","lines":["3 short punchy lines, max 7 words each, that deliver the message"],"cta":"call to action, max 4 words","site":"short website address to show, or ''"}`);
+  return {hook:String(r.hook||p.graphic?.headline||b.name).slice(0,60),lines:(Array.isArray(r.lines)?r.lines:[]).slice(0,3).map(x=>String(x).slice(0,70)),cta:String(r.cta||'Learn more').slice(0,30),site:String(r.site||(b.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'')).slice(0,40)};
+}
+async function makeVideo(b,p,onStep){
+  const mime=vidMime();if(!mime)throw {message:'This browser can’t record video. Use Chrome or Edge on a computer.'};
+  onStep('Writing the video script…');const sc=await videoScript(b,p);
+  onStep('Getting your photos and fonts ready…');
+  const C=pal(b);const hf=fontOk(b.fonts?.heading)?b.fonts.heading:'Space Grotesk',bf=fontOk(b.fonts?.body)?b.fonts.body:'Inter';await fontsReady(hf,bf);
+  const g=p.graphic||{};let ids=[g.imageId,...imagesOf(b.id).filter(i=>i.kind!=='post').map(i=>i.id)].filter(Boolean);ids=[...new Set(ids)].slice(0,4);
+  const photos=(await Promise.all(ids.map(getImg))).filter(Boolean);const logo=b.logo?await loadImg(b.logo).catch(()=>null):null;
+  const cv=document.createElement('canvas');cv.width=VID.w;cv.height=VID.h;const ctx=cv.getContext('2d');const W=VID.w,H=VID.h,T=VID.secs;
+  const HF=s=>`800 ${s}px "${hf}", "Space Grotesk", sans-serif`,BF=s=>`600 ${s}px "${bf}", Inter, sans-serif`;
+  const seg=[{a:0,z:3},{a:3,z:5},{a:5,z:7},{a:7,z:9},{a:9,z:12}];
+  function bg(t,i){const ph=photos.length?photos[i%photos.length]:null;
+    if(ph){ctx.save();coverDraw(ctx,ph,W,H,1.04+0.1*(t/T),Math.sin(t*0.4)*30);ctx.restore();const gr=ctx.createLinearGradient(0,H*.25,0,H);gr.addColorStop(0,'rgba(0,0,0,0.25)');gr.addColorStop(1,'rgba(0,0,0,0.88)');ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(0,0,W,H);ctx.fillStyle=gr;ctx.fillRect(0,0,W,H)}
+    else{const gr=ctx.createLinearGradient(0,0,W,H);gr.addColorStop(0,C.primary);gr.addColorStop(1,C.secondary);ctx.fillStyle=gr;ctx.fillRect(0,0,W,H)}}
+  function bigText(txt,t0,t,y,size,color){const k=ease((t-t0)/0.5);ctx.save();ctx.globalAlpha=k;ctx.translate(0,(1-k)*60);const f=fitText(ctx,txt,HF,W-160,H*.42,size,56);ctx.fillStyle=color;ctx.textAlign='center';ctx.textBaseline='top';ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=24;f.ls.forEach((l,i)=>ctx.fillText(l,W/2,y+i*f.s*1.12));ctx.restore();return f.ls.length*f.s*1.12}
+  function bar(t){ctx.fillStyle=C.accent;ctx.fillRect(0,H-14,W*(t/T),14)}
+  function frame(t){
+    ctx.clearRect(0,0,W,H);
+    if(t<seg[4].a){const si=t<3?0:t<5?1:t<7?2:3;bg(t,si);
+      if(si===0){const k=ease(t/0.6);ctx.save();ctx.globalAlpha=k;ctx.fillStyle=C.accent;ctx.fillRect(W/2-90*k,H*.58-50,180*k,14);ctx.restore();bigText(sc.hook,0.2,t,H*.58,124,'#fff')}
+      else{const line=sc.lines[si-1]||'';const n=`${si}`;ctx.save();ctx.globalAlpha=ease((t-seg[si].a)/0.4);ctx.fillStyle=C.accent;ctx.beginPath();ctx.arc(W/2,H*.56-120,64,0,Math.PI*2);ctx.fill();ctx.fillStyle=pickInk(C.accent);ctx.font=HF(76);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(n,W/2,H*.56-116);ctx.restore();bigText(line,seg[si].a+0.15,t,H*.56,104,'#fff')}
+      if(logo){ctx.save();ctx.globalAlpha=.95;const lh=90,lw=logo.width*(lh/logo.height);ctx.fillStyle='rgba(255,255,255,.92)';const pw=Math.min(lw+40,W*.5);ctx.beginPath();ctx.roundRect(W-pw-60,80,pw,lh+30,22);ctx.fill();ctx.drawImage(logo,W-pw-60+(pw-Math.min(lw,pw-40))/2,95,Math.min(lw,pw-40),lh*(Math.min(lw,pw-40)/lw));ctx.restore()}
+    }else{const t0=seg[4].a,k=ease((t-t0)/0.6);ctx.fillStyle=C.primary;ctx.fillRect(0,0,W,H);ctx.save();ctx.globalAlpha=.12;ctx.fillStyle=C.accent;ctx.beginPath();ctx.arc(W/2,H*.38,420+40*Math.sin(t*2),0,Math.PI*2);ctx.fill();ctx.restore();
+      let y=H*.26;if(logo){const lh=260*k+1,lw=logo.width*(lh/logo.height),mw=Math.min(lw,W*.7),mh=lh*(mw/lw);ctx.save();ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(W/2-mw/2-40,y-30,mw+80,mh+60,36);ctx.fill();ctx.drawImage(logo,W/2-mw/2,y,mw,mh);ctx.restore();y+=mh+110}else y=H*.32;
+      ctx.save();ctx.globalAlpha=k;ctx.fillStyle=pickInk(C.primary);ctx.textAlign='center';ctx.textBaseline='top';const f=fitText(ctx,b.name,HF,W-160,260,96,52);f.ls.forEach((l,i)=>ctx.fillText(l,W/2,y+i*f.s*1.1));y+=f.ls.length*f.s*1.1+70;
+      const k2=ease((t-t0-0.5)/0.5);ctx.globalAlpha=k2;ctx.font=HF(64);const cw=ctx.measureText(sc.cta).width+120;ctx.fillStyle=C.accent;ctx.beginPath();ctx.roundRect(W/2-cw/2,y,cw,130,65);ctx.fill();ctx.fillStyle=pickInk(C.accent);ctx.textBaseline='middle';ctx.fillText(sc.cta,W/2,y+67);y+=200;
+      if(sc.site){ctx.font=BF(48);ctx.fillStyle=pickInk(C.primary);ctx.globalAlpha=k2*.85;ctx.fillText(sc.site,W/2,y)}ctx.restore()}
+    bar(t);
+  }
+  frame(0);
+  onStep('Recording the video… keep this tab open (12 seconds)');
+  const stream=cv.captureStream(VID.fps);const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6_000_000});const parts=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
+  const done=new Promise(r=>rec.onstop=r);rec.start(500);const t0=performance.now();
+  await new Promise(res=>{const tick=()=>{const t=(performance.now()-t0)/1000;frame(Math.min(t,T));if(t<T)requestAnimationFrame(tick);else res()};requestAnimationFrame(tick)});
+  rec.stop();await done;stream.getTracks().forEach(x=>x.stop());
+  const type=mime.split(';')[0];return {blob:new Blob(parts,{type}),type,ext:type==='video/mp4'?'mp4':'webm',script:sc};
+}
+function pickInk(hex){try{return lum(hex)>.45?'#0b1b3a':'#ffffff'}catch{return '#ffffff'}}
+async function uploadVideo(v){
+  const uid=(BOLT.sb&&(await BOLT.sb.auth.getUser()).data.user||{}).id;if(!uid)throw {message:'Please sign in again.'};
+  const path=`${uid}/${Date.now().toString(36)}${Math.random().toString(36).slice(2,8)}.${v.ext}`;
+  const {error}=await BOLT.sb.storage.from('bolt-media').upload(path,v.blob,{contentType:v.type,upsert:false});if(error)throw {message:'Upload failed: '+error.message};
+  return BOLT.sb.storage.from('bolt-media').getPublicUrl(path).data.publicUrl;
+}
+async function sendVideoToBuffer(p,b,v,platform){
+  await bufferInit();const ch=chanFor(b,platform);if(!ch)throw {friendly:`Pick which ${platform} account ${b.name} posts to (Brands → Social accounts).`};
+  const svc=(BUF.channels.find(c=>c.id===ch)||{}).service||'';const url=await uploadVideo(v);
+  const text=[p.caption,(p.hashtags||[]).join(' ')].filter(Boolean).join('\n\n');
+  const when=`${p.date||ymd(new Date())}T${p.time||'10:00'}:00${BUF.offset}`;const future=new Date(when).getTime()>Date.now()+3*60000;
+  const input={channelId:ch,schedulingType:'automatic',text,assets:[{video:{url}}],mode:p.now?'shareNow':future?'customScheduled':'addToQueue'};if(future&&!p.now)input.dueAt=when;
+  if(svc.includes('facebook'))input.metadata={facebook:{type:'reel'}};
+  if(svc.includes('instagram'))input.metadata={instagram:{type:'reel',shouldShareToFeed:true}};
+  if(svc.includes('tiktok'))input.metadata={tiktok:{title:(v.script&&v.script.hook)||b.name}};
+  if(svc.includes('youtube'))input.metadata={youtube:{type:'short',title:(v.script&&v.script.hook)||b.name}};
+  await K.mcp.callTool('Buffer','create_post',input,{cache:false});return {url,when:future&&!p.now?when:null};
+}
+function openVideo(p,b){
+  const box=document.createElement('div');box.className='gate';box.style.zIndex=60;
+  const vplat=PLATFORMS.filter(x=>['Instagram','Facebook','TikTok'].includes(x));
+  box.innerHTML=`<div class="box" style="width:min(520px,100%)"><div class="row" style="justify-content:space-between"><h2>Short video</h2><button class="btn sm" id="vX">Close</button></div>
+  <p class="muted" style="margin:0">A 12-second vertical video (Reels, TikTok, Shorts) made from this post, with your photos, colors and logo. No sound is added: pick a trending sound in the app when you post, or post it as is.</p>
+  <div id="vStage" style="display:grid;gap:10px"><button class="go" id="vMake">Make the video</button></div><div class="msg" id="vMsg" role="status"></div></div>`;
+  document.body.appendChild(box);const msg=box.querySelector('#vMsg'),stage=box.querySelector('#vStage');
+  box.querySelector('#vX').onclick=()=>box.remove();
+  const make=async()=>{stage.innerHTML='';msg.textContent='';const v=await makeVideo(b,p,t=>msg.textContent=t).catch(e=>{msg.textContent=e.message||sampleMsg(e);return null});if(!v){stage.innerHTML='<button class="go" id="vMake">Try again</button>';stage.querySelector('#vMake').onclick=make;return}
+    const url=URL.createObjectURL(v.blob);msg.textContent=v.ext==='mp4'?'Done!':'Done! (This browser saves .webm; for the best upload, use Chrome or Edge.)';
+    stage.innerHTML=`<video src="${url}" controls playsinline style="width:100%;max-height:60vh;border-radius:14px;background:#000"></video>
+    <div class="row"><button class="go" id="vDl">Download video</button><button class="btn" id="vAgain">Make another version</button></div>
+    <div class="row"><select id="vPl">${vplat.map(x=>`<option ${x===p.platform?'selected':''}>${x}</option>`).join('')}</select><button class="btn" id="vBuf">Send to Buffer</button></div>
+    <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="vNow"> Post it now instead of at the scheduled time</label>
+    <p class="small muted" style="margin:0">Send to Buffer schedules it for ${esc(p.date||'the next open slot')} at ${esc(p.time||'10:00')} (from the post’s “When to post”) as a Reel on the account you pick.</p>`;
+    stage.querySelector('#vDl').onclick=()=>{const a=document.createElement('a');a.href=url;a.download=`${slug(b.name)}-${p.date||'video'}.${v.ext}`;document.body.appendChild(a);a.click();a.remove()};
+    stage.querySelector('#vAgain').onclick=make;
+    stage.querySelector('#vBuf').onclick=async e=>{e.target.disabled=true;msg.textContent='Uploading and sending to Buffer…';const pl=stage.querySelector('#vPl').value;try{const r=await sendVideoToBuffer({...p,now:stage.querySelector('#vNow').checked},b,v,pl);const d=r.when?new Date(r.when):null;msg.textContent=d?`Scheduled in Buffer as a ${pl} Reel for ${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} at ${d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}.`:`Sent to ${pl} now.`;toast(msg.textContent,7000);if(p.id)try{await put('posts',{...p,videoUrl:r.url,videoSent:Date.now()})}catch{}}catch(x){msg.textContent=x.friendly||x.message||'Could not send.';e.target.disabled=false}};
+  };
+  box.querySelector('#vMake').onclick=make;
+}
+
+function openPost(p,onDesign){
+  const b=S.brands.find(x=>x.id===p.brandId)||brand();let g={...gFix(p.graphic,b)};let size='square';const imgs=imagesOf(b.id);const sheet=$('#sheet');const saved=!!p.id;
+  sheet.innerHTML=`<div style="display:grid;gap:10px;align-content:start"><canvas id="pv"></canvas>
+  <div class="row">${Object.entries(SIZES).map(([k,v])=>`<button class="chip ${k===size?'on':''}" data-sz="${k}">${v[2]}</button>`).join('')}</div>
+  <div class="row"><button class="btn sm" id="genBtn">Generate AI image (about 7¢)</button><span id="genNote" class="small muted"></span></div>
+  <div class="row"><button class="btn sm" id="tplBtn">Try another layout</button>${imgs.length?'<button class="btn sm" id="phBtn">Try another photo</button>':''}<button class="btn sm" id="dlBtn">Download image</button><button class="btn sm go" id="vidBtn">Make a video (Reels/TikTok)</button></div>
+  <label>Headline on image<input id="gh" value="${esc(g.headline)}"></label><label>Smaller text<input id="gs" value="${esc(g.sub)}"></label><label>Button text<input id="gc" value="${esc(g.cta)}"></label></div>
+  <div style="display:grid;gap:12px;align-content:start"><div class="row" style="justify-content:space-between"><h2>${esc(p.platform||'Post')}</h2><button class="btn sm" id="closeBtn">Close</button></div>
+  ${saved?`<div class="card" style="padding:12px;display:grid;gap:8px;border:2px solid var(--line)"><b>When to post</b><div class="f2"><label>Date<input type="date" id="pd" min="${ymd(new Date())}" value="${esc(p.date||'')}"></label><label>Time<input type="time" id="pt" value="${esc(p.time||'10:00')}"></label></div><span class="small muted">Your local time. Approve schedules it for this date and time, or tap Post now to publish right away.</span></div><label>Platform<select id="pp">${PLATFORMS.map(x=>`<option ${x===p.platform?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
+  <label>Caption<textarea id="pc" rows="9">${esc(p.caption)}</textarea></label><label>Hashtags<input id="ph" value="${esc((p.hashtags||[]).join(' '))}"></label>
+  ${saved?`<p style="margin:0">Status: <b class="${p.status==='draft'?'warn':'okc'}">${{draft:'Needs your OK',approved:'Approved, waiting to send',scheduled:p.date<ymd(new Date())?'Posted by Buffer':'Scheduled in Buffer'}[p.status]||esc(p.status)}</b></p>`:''}
+  <div class="row">${saved?(p.status==='scheduled'?'<button class="btn go" id="resBtn">Update in Buffer</button><button class="btn" id="unBtn">Pull it back</button>':`<button class="btn go" id="apBtn">${p.status==='approved'?'Save':'Approve & schedule'}</button><button class="btn" id="nowBtn">Post now</button>${p.status==='approved'?'<button class="btn" id="unBtn">Hold it</button>':''}`):'<button class="btn go" id="useBtn">Use this design</button>'}<button class="btn" id="cpBtn">Copy caption</button>${saved?'<button class="btn" id="rmBtn">Delete</button>':''}</div></div>`;
+  $('#modal').classList.add('open');const cv=$('#pv');const redraw=()=>paint(cv,b,g,size);redraw();
+  sheet.querySelectorAll('[data-sz]').forEach(x=>x.onclick=()=>{size=x.dataset.sz;sheet.querySelectorAll('[data-sz]').forEach(y=>y.classList.toggle('on',y===x));redraw()});
+  $('#tplBtn').onclick=()=>{const opts=TEMPLATES.filter(t=>g.imageId||!['photo','split','asis'].includes(t));g.template=opts[(opts.indexOf(g.template)+1)%opts.length];redraw()};
+  $('#phBtn')&&($('#phBtn').onclick=()=>{const ids=imgs.map(i=>i.id);g.imageId=ids[(ids.indexOf(g.imageId)+1)%ids.length];const im=imgs.find(i=>i.id===g.imageId);if(im&&im.kind==='post')g.template='asis';else if(!['photo','split','showcase'].includes(g.template))g.template='showcase';redraw()});
+  let tm;for(const [id,k] of [['gh','headline'],['gs','sub'],['gc','cta']])$('#'+id).oninput=e=>{g[k]=e.target.value;clearTimeout(tm);tm=setTimeout(redraw,250)};
+  $('#dlBtn').onclick=()=>download(cv,slug(b.name)+'-'+(p.date||'post')+'-'+size+'.png');
+  $('#genBtn').onclick=async e=>{const btn=e.target,note=$('#genNote');btn.disabled=true;try{const id=await generateImage(b,g,$('#pc').value,size,t=>note.textContent=t);g.imageId=id;if(['asis','statement','tips','question'].includes(g.template))g.template='showcase';note.textContent='Done. Tap again for another version.';redraw()}catch(x){note.textContent=x&&x.code?(x.code in {not_granted:1,rate_limited:1,invalid_json:1,refused:1}?sampleMsg(x):mcpMsg(x)):'Image failed: '+((x&&x.message)||'unknown error')}finally{btn.disabled=false}};
+  $('#cpBtn').onclick=()=>copy($('#pc').value+'\n\n'+$('#ph').value);
+  const close=()=>$('#modal').classList.remove('open');$('#closeBtn').onclick=close;
+  const collect=()=>({...p,caption:$('#pc').value,hashtags:$('#ph').value.split(/\s+/).filter(Boolean),graphic:g,...(saved?{date:$('#pd').value,time:$('#pt').value,platform:$('#pp').value}:{})});
+  $('#vidBtn').onclick=()=>openVideo({...collect(),graphic:g},b);
+  $('#useBtn')&&($('#useBtn').onclick=()=>{onDesign&&onDesign(g);close()});
+  $('#nowBtn')&&($('#nowBtn').onclick=async e=>{e.target.disabled=true;const d=new Date();const np={...collect(),status:'approved',date:ymd(d),time:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),now:true};try{await put('posts',np);toast('Posting now…',60000);await sendToBuffer(np,b);toast(`Sent to ${np.platform} now. It will appear in a minute or two.`,7000);close()}catch(x){toast(bufMsg(x),8000);e.target.disabled=false}});
+  $('#apBtn')&&($('#apBtn').onclick=async()=>{const c0=collect();if(c0.date&&new Date(`${c0.date}T${c0.time||'10:00'}`).getTime()<Date.now()+2*60000){toast('That time has already passed. Pick a later time, or tap Post now.',7000);return}const np={...c0,status:'approved'};await put('posts',np);toast('Approved. Sending to Buffer…');close();syncBuffer(false,np)});
+  $('#unBtn')&&($('#unBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'draft',bufferId:''});toast('On hold');close()}catch(x){toast(bufMsg(x));e.target.disabled=false}});
+  $('#resBtn')&&($('#resBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'approved',bufferId:''});close();syncBuffer(true)}catch(x){toast(bufMsg(x));e.target.disabled=false}});
+  $('#rmBtn')&&($('#rmBtn').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent=p.status==='scheduled'?'Tap again: also removes it from Buffer':'Tap again to delete';return}try{if(p.status==='scheduled')await unsend(p);await del('posts',p.id);close()}catch(x){toast(bufMsg(x))}});
+}
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').classList.remove('open')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').classList.remove('open')});
+
+/* ---------- brands ---------- */
+async function copyToWeb(btn,note){
+  btn.disabled=true;let done=0,fail=0;const all=[];
+  for(const k of ['brands','posts','images','saved','leads','ideas'])for(const d of (S[k]||[]))all.push([k,d]);
+  try{
+    for(const [k,d] of all){
+      const {id,...data}=d;const t='w'+Math.random().toString(36).slice(2,9);const js=JSON.stringify(data);
+      if(js.includes('$'+t+'$')||String(id).includes('$'+t+'$')){fail++;continue}
+      try{await sql(`insert into public.bolt_import(col,id,data) values ('${k}', $${t}$${id}$${t}$, $${t}$${js}$${t}$::jsonb) on conflict (col,id) do update set data=excluded.data returning 1 as r`);done++}catch(e){fail++}
+      note.textContent=`Copied ${done} of ${all.length}…`;
+    }
+    note.textContent=`Done: copied ${done} items${fail?`, ${fail} could not be copied`:''}. Tell Claude it’s finished.`;
+  }catch(e){note.textContent=mcpMsg(e)}finally{btn.disabled=false}
+}
+function viewBrands(app){
+  const b=brand();const imgs=imagesOf(b.id);const C=pal(b);
+  app.innerHTML=`<section style="display:grid;gap:16px"><div class="row" style="justify-content:space-between"><h1>Brands</h1><button class="btn go" id="addB">+ Add a brand</button></div>
+  <div class="blist">${S.brands.map(x=>`<button class="bcard ${x.id===b.id?'on':''}" data-b="${esc(x.id)}"><b style="font:700 19px 'Space Grotesk'">${esc(x.name)}</b><span class="small muted">${esc(x.url)}</span><span class="sw">${Object.values(pal(x)).slice(0,4).map(c=>`<span style="background:${esc(c)};width:24px;height:24px"></span>`).join('')}</span><span class="small">${x.mode==='auto'?'Posts automatically':'Approves each post'}</span></button>`).join('')}</div>
+  <div class="card" style="display:grid;gap:6px"><h2>${esc(b.name)}</h2>
+  <details open><summary>How posts go out</summary><div class="choice"><button data-mode="review" class="${b.mode!=='auto'?'on':''}"><b>Let me approve each post</b>Posts wait until you tap Approve.</button><button data-mode="auto" class="${b.mode==='auto'?'on':''}"><b>Post automatically</b>Approved for you; you can still edit or hold any post.</button></div></details>
+  <details ${S.openChan?'open':''}><summary>Social accounts (Buffer)</summary><div id="chanBox" style="display:grid;gap:10px"></div></details>
+  <details><summary>Logo and photos (${imgs.length})</summary><div style="display:grid;gap:10px"><div class="row">${b.logo?`<img alt="Logo" src="${esc(b.logo)}" style="height:56px;background:#fff;border-radius:10px;padding:6px">`:'<span class="muted">No logo yet</span>'}<label class="btn sm" style="display:inline-flex;align-items:center">Upload logo<input type="file" accept="image/*" id="logoIn" hidden></label></div>
+  <div class="thumbs">${imgs.map(i=>`<span style="position:relative"><img alt="" src="${esc(i.data)}"><button class="btn sm" data-rmimg="${esc(i.id)}" style="position:absolute;right:2px;top:2px;min-height:28px;padding:2px 8px">×</button></span>`).join('')}</div>
+  <label class="btn" style="display:inline-flex;width:max-content;align-items:center">Upload photos<input type="file" accept="image/*" multiple id="photoIn" hidden></label><span class="small muted">Product shots, your shop, your team. They’ll show up in posts.</span>
+  <div><button class="btn" id="impPosts">Import images from my Facebook & LinkedIn posts</button> <span id="impNote" class="small muted"></span></div></div></details>
+  <details><summary>Brand details</summary><div style="display:grid;gap:10px">
+    <div class="f2"><label>Name<input data-f="name" value="${esc(b.name)}"></label><label>Tagline<input data-f="tagline" value="${esc(b.tagline)}"></label></div>
+    <label>About<textarea data-f="summary">${esc(b.summary)}</textarea></label>
+    <label>Voice (how they sound)<input data-f="voice.description" value="${esc(b.voice?.description)}"></label>
+    <div class="f2"><label>Who they sell to<input data-l="audience" value="${esc((b.audience||[]).join(', '))}"></label><label>Products / services<input data-l="offers" value="${esc((b.offers||[]).join(', '))}"></label></div>
+    <div class="f2"><label>What makes them different<input data-l="usps" value="${esc((b.usps||[]).join(', '))}"></label><label>Search keywords<input data-l="keywords" value="${esc((b.keywords||[]).join(', '))}"></label></div>
+    <label>Post themes<input data-l="pillars" value="${esc((b.pillars||[]).join(', '))}"></label>
+    <div><b>Colors</b><div class="colors">${['primary','secondary','accent','ink','paper'].map(k=>`<label>${{primary:'Main',secondary:'Second',accent:'Pop',ink:'Text',paper:'Background'}[k]}<input type="color" data-c="${k}" value="${esc(C[k])}"></label>`).join('')}</div></div>
+    <div class="f2"><label>Heading font (Google Fonts name)<input data-f="fonts.heading" value="${esc(b.fonts?.heading)}"></label><label>Body font<input data-f="fonts.body" value="${esc(b.fonts?.body)}"></label></div>
+    <div class="row"><button class="btn go" id="saveB">Save changes</button><span id="bs" class="small muted"></span></div></div></details>
+  <details><summary>Remove this brand</summary><p class="small muted">Deletes the brand, its photos and its planned posts.</p><button class="btn" id="delB">Delete ${esc(b.name)}</button></details></div></section>`;
+  renderChannels(b);
+  app.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{S.cur=x.dataset.b;localSet('cur',S.cur);refresh()});
+  $('#addB').onclick=()=>{S.onboard={stage:'start'};refresh()};
+  app.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>put('brands',{...b,mode:x.dataset.mode}).then(()=>toast('Saved')));
+  $('#saveB').onclick=async()=>{const nb=JSON.parse(JSON.stringify(b));
+    app.querySelectorAll('[data-f]').forEach(i=>{const [a,c]=i.dataset.f.split('.');if(c){nb[a]=nb[a]||{};nb[a][c]=i.value.trim()}else nb[a]=i.value.trim()});
+    app.querySelectorAll('[data-l]').forEach(i=>nb[i.dataset.l]=i.value.split(',').map(s=>s.trim()).filter(Boolean));
+    app.querySelectorAll('[data-c]').forEach(i=>nb.colors[i.dataset.c]=i.value);
+    if(!fontOk(nb.fonts.heading))nb.fonts.heading='Space Grotesk';if(!fontOk(nb.fonts.body))nb.fonts.body='Inter';
+    await put('brands',nb);toast('Saved')};
+  $('#logoIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const g=await shrink(f,500,true);await put('brands',{...b,logo:g.data});toast('Logo saved')}catch{toast('That image didn’t work. Try a PNG or JPG.')}};
+  $('#photoIn').onchange=async e=>{let n=0;for(const f of [...e.target.files].slice(0,12)){try{const g=await shrink(f,1080,false);await put('images',{id:rid(),brandId:b.id,kind:'upload',name:f.name.replace(/\.[^.]+$/,'').slice(0,60),data:g.data,createdAt:Date.now()});n++}catch{}}toast(n?`Added ${n} photo${n>1?'s':''}`:'Those images didn’t work.')};
+  app.querySelectorAll('[data-rmimg]').forEach(x=>x.onclick=()=>del('images',x.dataset.rmimg));
+  $('#impPosts').onclick=e=>importFromPosts(b,e.target);
+  $('#delB').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again to delete for good';return}
+    for(const p of S.posts.filter(p=>p.brandId===b.id))await del('posts',p.id);for(const i of imagesOf(b.id))await del('images',i.id);for(const s of S.saved.filter(s=>s.brandId===b.id))await del('saved',s.id);await del('brands',b.id);S.cur=null;toast('Brand deleted')};
+}
+
+function renderChannels(b){
+  const box=$('#chanBox');if(!box)return;
+  if(!BUF.channels){box.innerHTML=`<p class="small muted" style="margin:0">Pick which Facebook, Instagram, LinkedIn and other accounts ${esc(b.name)} posts to. These come from your Buffer account.</p><div><button class="btn" id="loadChan">Load my Buffer accounts</button></div>`;
+    $('#loadChan').onclick=async e=>{e.target.disabled=true;e.target.textContent='Loading…';try{await bufferInit(true);S.openChan=true;renderChannels(b)}catch(x){toast(bufMsg(x),6000);e.target.disabled=false;e.target.textContent='Load my Buffer accounts'}};return}
+  if(!BUF.channels.length){box.innerHTML=`<div class="note">Your Buffer has no social accounts yet. Go to <a href="https://publish.buffer.com" target="_blank" rel="noopener">publish.buffer.com</a> (publish.buffer.com), connect Facebook, Instagram and so on, then tap Refresh.</div><div><button class="btn" id="refChan">Refresh</button></div>`;$('#refChan').onclick=async()=>{try{await bufferInit(true);renderChannels(b)}catch(x){toast(bufMsg(x))}};return}
+  box.innerHTML=PLATFORMS.map(pf=>{const cur=chanFor(b,pf)||'none';return `<label>${pf}<select data-ch="${esc(pf)}"><option value="none">Don’t post to ${pf}</option>${BUF.channels.map(c=>`<option value="${esc(c.id)}" ${c.id===cur?'selected':''}>${esc(c.name)} (${esc(c.service)})</option>`).join('')}</select></label>`}).join('')+`<div class="row"><button class="btn go" id="saveChan">Save accounts</button><button class="btn sm" id="refChan">Refresh list</button></div><p class="small muted" style="margin:0">Buffer’s free plan allows 3 accounts and 10 scheduled posts at a time. Bolt sends more as earlier ones go out.</p>`;
+  $('#saveChan').onclick=async()=>{const ch={};box.querySelectorAll('[data-ch]').forEach(x=>ch[x.dataset.ch]=x.value);await put('brands',{...b,channels:ch});toast('Accounts saved');syncBuffer(false)};
+  $('#refChan').onclick=async()=>{try{await bufferInit(true);renderChannels(b)}catch(x){toast(bufMsg(x))}};
+}
+
+/* ---------- leads ---------- */
+const LSTAT=['New','Contacted','Replied','Won','Lost'];
+function renderBizSearch(){
+  const el=$('#bizSearch');if(!el)return;const r=S.biz||{};const have=new Set(S.leads.map(l=>String(l.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'')));
+  el.innerHTML=`<h2 style="font-size:22px">Find businesses</h2><p class="small muted" style="margin:0">Search Google for local businesses, then check their websites and write pitch emails.</p>
+  <form class="f2" id="bizForm" style="align-items:end"><label>What kind of business<input id="bWhat" placeholder="roofers, dentists, salons…" value="${esc(r.what||'')}" required></label><label>Where<input id="bWhere" placeholder="Mesa, AZ" value="${esc(r.where||localGet('bizWhere')||'')}" required></label></form>
+  <div class="row"><button class="btn go" id="bGo" ${r.busy?'disabled':''}>${r.busy?'Searching… (about 10 seconds)':'Search'}</button><span class="small muted">${r.msg?esc(r.msg):''}</span></div>
+  ${(r.list||[]).length?`<div style="display:grid;gap:6px">${r.list.map((b,i)=>{const h=b.website.replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'');const done=have.has(h);return `<label style="display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-weight:400;cursor:pointer"><input type="checkbox" data-bi="${i}" ${done?'disabled':''} ${!done&&r.sel&&r.sel.includes(i)?'checked':''} style="width:22px;height:22px;min-height:0;flex:none;margin:2px 0 0;padding:0;accent-color:var(--hot)"><span style="display:grid"><b>${esc(b.name)}</b><a href="${esc(b.website)}" target="_blank" rel="noopener" class="small" style="color:inherit">${esc(h)}</a><span class="small muted">${esc([b.address,b.phone].filter(Boolean).join(' · '))}${done?' · already in your leads':''}</span></span></label>`}).join('')}</div>
+  <div class="row"><button class="btn go" id="bCheck">Check selected & write emails</button><span class="small muted">Up to 5 at a time.</span></div><p class="small muted" style="margin:0">Search results come from Google and may be out of date. Double-check before you reach out.</p>`:''}`;
+  const run=async()=>{const what=$('#bWhat').value.trim(),where=$('#bWhere').value.trim();if(!what||!where)return toast('Type what kind of business and where.');localSet('bizWhere',where);S.biz={what,where,busy:true};renderBizSearch();
+    try{const list=await BOLT.api({action:'search_businesses',what,where});S.biz={what,where,list,sel:[],msg:list.length?`Found ${list.length} businesses with working websites.`:'No businesses found. Try a different wording or a nearby city.'}}catch(e){S.biz={what,where,msg:e.message||'Search failed. Try again.'}}renderBizSearch()};
+  $('#bGo').onclick=run;$('#bizForm').onsubmit=e=>{e.preventDefault();run()};
+  el.querySelectorAll('[data-bi]').forEach(x=>x.onchange=()=>{const i=+x.dataset.bi;r.sel=r.sel||[];if(x.checked){if(r.sel.length>=5){x.checked=false;return toast('Pick up to 5 at a time.')}r.sel.push(i)}else r.sel=r.sel.filter(y=>y!==i)});
+  $('#bCheck')&&($('#bCheck').onclick=()=>{const urls=(r.sel||[]).map(i=>r.list[i].website);if(!urls.length)return toast('Tick the businesses you want to check.');S.lUrls=urls.join('\n');r.sel=[];findLeads(S.lUrls,($('#lOffer')&&$('#lOffer').value.trim())||'')});
+}
+function viewLeads(app){
+  const leads=[...S.leads].sort((a,c)=>c.createdAt-a.createdAt);const offer=localGet('offer')||'Bolt by Zeus One: done-for-you social media posts, ads and SEO for local businesses';
+  app.innerHTML=`<section style="display:grid;gap:16px"><div><h1>Find clients</h1><p class="muted" style="margin:8px 0 0">Paste businesses’ websites. Bolt checks each site, finds what’s holding them back, and writes a friendly email pitching your help.</p></div>
+  <div class="card panel" id="bizSearch"></div>
+  <div class="card panel"><label>Their websites <span class="muted" style="font-weight:400">(one per line, up to 5)</span><textarea id="lUrls" rows="4" placeholder="joesplumbing.com&#10;sunnyside-bakery.com">${esc(S.lUrls||'')}</textarea></label>
+  <label>What you offer<input id="lOffer" value="${esc(offer)}"></label>
+  <div class="row"><button class="btn go" id="lGo">Check sites & write emails</button><span id="status" class="muted" role="status">${esc(S.leadBusy||'')}</span></div>
+  </div>
+  <div style="display:grid;gap:14px">${leads.length?leads.map(l=>`<div class="card lead"><div class="row" style="justify-content:space-between"><div><h3>${esc(l.business||l.url)}</h3><span class="small muted">${esc(l.url)}${l.city?' · '+esc(l.city):''}</span></div><span class="badge" title="Website score">${esc(l.score)}/100</span></div>
+    ${l.opportunity?`<p style="margin:0"><b>Opportunity:</b> ${esc(l.opportunity)}</p>`:''}${(l.issues||[]).length?`<ul style="margin:0">${l.issues.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`:''}
+    <details><summary>Email: ${esc(l.email?.subject||'')}</summary><div class="long">${esc(l.email?.body||'')}</div><div class="row" style="margin-top:8px"><button class="btn sm" data-lc="${esc(l.id)}" data-k="email">Copy email</button></div></details>
+    ${l.followUp?`<details><summary>Follow-up (send 3–4 days later)</summary><div class="long">${esc(l.followUp.body||'')}</div><div class="row" style="margin-top:8px"><button class="btn sm" data-lc="${esc(l.id)}" data-k="followUp">Copy follow-up</button></div></details>`:''}
+    <div class="row">${LSTAT.map(st=>`<button class="chip ${l.status===st?'on':''}" data-ls="${esc(l.id)}" data-st="${st}">${st}</button>`).join('')}</div>
+    <div class="row"><button class="btn sm" data-sample="${esc(l.id)}">Make them free sample posts</button><button class="btn sm" data-ldel="${esc(l.id)}">Delete</button></div></div>`).join(''):'<p class="muted">No leads yet.</p>'}</div></section>`;
+  renderBizSearch();
+  $('#lUrls').oninput=e=>S.lUrls=e.target.value;$('#lOffer').onchange=e=>localSet('offer',e.target.value.trim());
+  $('#lGo').onclick=()=>findLeads($('#lUrls').value,$('#lOffer').value.trim());if(S.leadBusy)$('#lGo').disabled=true;
+  app.querySelectorAll('[data-lc]').forEach(x=>x.onclick=()=>{const l=S.leads.find(y=>y.id===x.dataset.lc);const m=l[x.dataset.k];copy(`Subject: ${m.subject||''}\n\n${m.body||''}`)});
+  app.querySelectorAll('[data-ls]').forEach(x=>x.onclick=()=>{const l=S.leads.find(y=>y.id===x.dataset.ls);put('leads',{...l,status:x.dataset.st})});
+  app.querySelectorAll('[data-ldel]').forEach(x=>x.onclick=()=>{if(x.dataset.sure)del('leads',x.dataset.ldel);else{x.dataset.sure=1;x.textContent='Tap again to delete'}});
+  app.querySelectorAll('[data-sample]').forEach(x=>x.onclick=()=>{const l=S.leads.find(y=>y.id===x.dataset.sample);learnBrand(l.url)});
+}
+async function findLeads(raw,offer){
+  const urls=[...new Set(raw.split(/[\s,]+/).map(u=>u.trim()).filter(u=>/\./.test(u)))].slice(0,5);if(!urls.length)return toast('Paste at least one website.');
+  if(offer)localSet('offer',offer);let done=0;
+  for(const u of urls){
+    S.leadBusy=`Checking ${u} (${done+1} of ${urls.length})…`;refresh();
+    try{const a=await seoAudit(u);S.leadBusy=`Writing the email for ${u}…`;refresh();
+      const r=await ask(`You write short, friendly, honest cold emails for this offer: ${offer||'marketing help'}.
+PROSPECT WEBSITE: ${a.url}
+SITE TITLE: ${a.title}
+DESCRIPTION: ${a.desc}
+HEADINGS: ${a.headTxt.join(' | ')}
+WEBSITE SCORE: ${a.score}/100
+PROBLEMS FOUND: ${a.checks.filter(c=>!c.pass).map(c=>c.name+' ('+c.detail+')').join('; ')||'few'}
+PAGE TEXT: ${a.excerpt.slice(0,2000)}
+Reply with only JSON: {"business":"their business name","industry":"","city":"if stated, else ''","opportunity":"one sentence: the biggest marketing win for them","issues":["3 specific problems in plain words"],"email":{"subject":"max 50 characters, no clickbait","body":"90-140 words: a genuine specific compliment, 2 specific problems found, what fixing them gets them, a soft call to action such as a free sample post or a quick call. Sign off as [Your name]. No invented statistics or promises."},"followUp":{"subject":"","body":"50-80 words, friendly nudge"}}`,{cache:false});
+      await put('leads',{id:rid(),url:a.url,score:a.score,business:r.business||'',city:r.city||'',industry:r.industry||'',opportunity:r.opportunity||'',issues:arr(r.issues),email:r.email||{},followUp:r.followUp||null,status:'New',createdAt:Date.now()});done++;
+    }catch(e){toast(`${u}: `+(e.code&&e.code in {not_granted:1,rate_limited:1,invalid_json:1,refused:1}?sampleMsg(e):mcpMsg(e)),6000)}
+  }
+  S.leadBusy='';S.lUrls='';refresh();toast(`${done} lead${done===1?'':'s'} ready`);
+}
+
+async function importFromPosts(b,btn){
+  const note=$('#impNote');btn.disabled=true;const say=t=>{if(note)note.textContent=t};
+  try{
+    say('Looking through your posts…');await bufferInit();
+    const ids=[...new Set(PLATFORMS.map(p=>chanFor(b,p)).filter(Boolean))];if(!ids.length){say('Pick this brand’s social accounts first (Social accounts, above).');btn.disabled=false;return}
+    const res=payloadOf(await K.mcp.callTool('Buffer','list_posts',{organizationId:BUF.org,channelIds:ids,status:['sent'],first:50,sort:[{field:'dueAt',direction:'desc'}]},{cache:false}));
+    const posts=((res&&res.edges)||[]).map(e=>e.node).filter(Boolean);const key=String(b.name||'').toLowerCase().replace(/\s+by\s+.*$/,'').trim();
+    const have=new Set(S.images.filter(i=>i.brandId===b.id&&i.src).map(i=>i.src));const seen=new Set();let list=[];
+    for(const p of posts){const txt=String(p.text||'');if(key&&!txt.toLowerCase().includes(key))continue;for(const a of p.assets||[]){const u=a.source||a.thumbnail;if(a.type==='image'&&u&&!have.has(u)&&!seen.has(u)&&/^https:/.test(u)){seen.add(u);list.push({u,name:txt.split('\n')[0].slice(0,80)})}}}
+    list=list.slice(0,24);if(!list.length){say('No new images found in this brand’s posts.');btn.disabled=false;return}
+    let n=0;for(const it of list){say(`Importing ${n+1} of ${list.length}…`);try{const g=await grabImage(it.u,1080,false);if(g){await put('images',{id:rid(),brandId:b.id,kind:'post',name:it.name,src:it.u,data:g.data,createdAt:Date.now()});n++}}catch(e){if(e&&['needs_reauth','server_not_connected','not_in_manifest'].includes(e.code))throw e}}
+    toast(`Imported ${n} image${n===1?'':'s'} from your posts`);say('');
+  }catch(e){say(e.code?bufMsg(e):(e.message||'Import failed.'))}finally{btn.disabled=false}
+}
+
+/* ---------- routing ---------- */
+function go(v){if(location.hash!=='#'+v)location.hash=v;else{S.view=v;$('#app').dataset.v='';refresh()}}
+function route(){const h=location.hash.slice(1);S.view=['create','calendar','brands','leads'].includes(h)?h:'create';$('#app').dataset.v='';$('#modal').classList.remove('open');refresh()}
+window.addEventListener('hashchange',route);
+$('#brandSel').onchange=e=>{if(e.target.value==='__new'){S.onboard={stage:'start'};e.target.value=brand()?.id||'';$('#app').dataset.v='';refresh();return}S.cur=e.target.value;localSet('cur',S.cur);S.results=null;$('#app').dataset.v='';refresh()};
+route();BOLT.ready(()=>boot());
+}
+</script>
+</body>
+</html>

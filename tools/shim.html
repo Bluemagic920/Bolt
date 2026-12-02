@@ -1,0 +1,269 @@
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+.gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
+.gate[hidden],.gate [hidden]{display:none!important}
+.plgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.pl{border:2px solid var(--line);border-radius:18px;padding:18px;display:grid;gap:10px;align-content:start}.pl ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.gate .box{background:var(--card);border-radius:22px;padding:28px;width:min(420px,100%);display:grid;gap:14px;box-shadow:0 10px 40px #0002}
+.gate h1{font-size:30px}.gate label{display:grid;gap:6px;font-weight:600}
+.gate input{font:inherit;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.gate .go{font:inherit;font-weight:700;padding:13px;border-radius:999px;border:0;background:var(--hot);color:var(--hotink);cursor:pointer}
+.gate .go[disabled]{opacity:.6}.gate .links{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px}
+.gate a{color:inherit;font-weight:600}.gate .msg{min-height:22px;font-size:15px;color:var(--warn)}
+.acct{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px}.acct button{font:inherit;font-size:14px;font-weight:600;border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer}
+</style>
+<div class="gate" id="gate" hidden>
+  <form class="box" id="gateForm" autocomplete="on">
+    <div class="logo" style="display:flex;align-items:center;gap:10px"><svg width="40" height="40" viewBox="0 0 200 200" aria-hidden="true"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/><path fill="#ffd21f" d="M118 8L74 104H102L84 192L136 92H108L130 8Z"/></svg><b style="font-family:'Space Grotesk';font-size:22px">Bolt</b></div>
+    <h1 id="gateTitle">Sign in</h1>
+    <p class="muted" id="gateSub" style="margin:0">One click and your marketing strikes.</p>
+    <label>Email<input type="email" id="gEmail" required autocomplete="email"></label>
+    <label id="gPassWrap">Password<input type="password" id="gPass" minlength="8" autocomplete="current-password"></label>
+    <button class="go" id="gGo" type="submit">Sign in</button>
+    <div class="msg" id="gMsg" role="status"></div>
+    <div class="links"><a href="#" id="gSwitch">Create an account</a><a href="#" id="gForgot">Forgot password?</a></div>
+  </form>
+</div>
+<script>
+// Website version of Bolt: replaces the Claude-app services with Supabase login,
+// storage and the bolt-api server function.
+window.BOLT = (() => {
+  const URL_ = 'https://atjmhdhabonolouuiblm.supabase.co';
+  const KEY = 'sb_publishable_ZjkU8YK4yLC1TsyClWPuYQ_X826Ykl-';
+  const sb = supabase.createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  let session = null, me = null;
+
+  async function api(body, signal) {
+    const tok = session && session.access_token;
+    if (!tok) throw { code: 'session_expired', message: 'Please sign in again.' };
+    const r = await fetch(URL_ + '/functions/v1/bolt-api', {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok, apikey: KEY },
+      body: JSON.stringify(body)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw j.error || { code: 'server', message: 'Server error ' + r.status };
+    return j.result !== undefined ? j.result : j;
+  }
+
+  // ---- storage (same shape the app already uses) ----
+  function makeDb() {
+    const cols = {};
+    function col(name) {
+      if (cols[name]) return cols[name];
+      const st = { rows: new Map(), subs: [] };
+      const emit = () => {
+        const docs = [...st.rows.entries()].map(([id, data]) => ({ id, data: () => data }));
+        st.subs.forEach(s => s.cb({ docs }));
+      };
+      const c = {
+        onSnapshot(cb, err) {
+          st.subs.push({ cb, err });
+          (async () => {
+            try {
+              let from = 0; const page = 200;
+              for (;;) {
+                const { data, error } = await sb.from('bolt_docs').select('id,data').eq('col', name).range(from, from + page - 1);
+                if (error) throw error;
+                data.forEach(r => st.rows.set(r.id, r.data));
+                if (data.length < page) break; from += page;
+              }
+              emit();
+            } catch (e) { err && err({ code: e.code || 'load_failed', message: e.message }); }
+          })();
+          return () => { st.subs = st.subs.filter(s => s.cb !== cb); };
+        },
+        doc(id) {
+          return {
+            async set(obj) {
+              const { error } = await sb.from('bolt_docs').upsert({ col: name, id, data: obj, updated_at: new Date().toISOString() }, { onConflict: 'user_id,col,id' });
+              if (error) { const lm = /BRAND_LIMIT:\s*(.*)/.exec(error.message || ''); throw lm ? { code: 'limit', message: lm[1] } : { code: error.code || 'save_failed', message: error.message }; }
+              st.rows.set(id, obj); emit();
+            },
+            async delete() {
+              const { error } = await sb.from('bolt_docs').delete().eq('col', name).eq('id', id);
+              if (error) throw { code: error.code || 'delete_failed', message: error.message };
+              st.rows.delete(id); emit();
+            }
+          };
+        }
+      };
+      cols[name] = c; return c;
+    }
+    return { doc: () => ({ collection: col }) };
+  }
+
+  // ---- Buffer, through the customer's own Buffer API key ----
+  const BQ = {
+    account: `query { account { timezone organizations { id name limits { scheduledPosts } } } }`,
+    channels: `query($input: ChannelsInput!) { channels(input: $input) { id name displayName service type isDisconnected } }`,
+    create: `mutation($input: CreatePostInput!) { createPost(input: $input) { __typename ... on PostActionSuccess { post { id } } ... on MutationError { message } } }`,
+    del: `mutation($input: DeletePostInput!) { deletePost(input: $input) { __typename } }`,
+    posts: `query($input: PostsInput!, $first: Int) { posts(input: $input, first: $first) { edges { node { id text dueAt assets { type source thumbnail } } } } }`
+  };
+  const gql = async (query, variables) => {
+    try { return await api({ action: 'buffer', query, variables }); }
+    catch (e) { throw { code: e.code, friendly: e.code === 'buffer_missing' ? 'Connect Buffer first: click Settings at the top and paste your Buffer API key.' : (e.message || 'Buffer error') }; }
+  };
+  function offsetNow() { const m = -new Date().getTimezoneOffset(); const a = Math.abs(m); return (m >= 0 ? '+' : '-') + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0'); }
+  async function bufferTool(server, tool, args = {}) {
+    if (server !== 'Buffer') throw { code: 'web', friendly: 'Not available on the website.' };
+    if (tool === 'get_account') { const d = await gql(BQ.account); return { payload: { ...d.account, currentTime: new Date().toISOString().slice(0, 19) + offsetNow() } }; }
+    if (tool === 'list_channels') { const d = await gql(BQ.channels, { input: { organizationId: args.organizationId } }); return { payload: (d.channels || []).filter(c => !c.isDisconnected) }; }
+    if (tool === 'create_post') { const d = await gql(BQ.create, { input: args }); const r = d.createPost || {}; if (r.message) throw { code: 'tool_error', friendly: 'Buffer: ' + r.message }; return { payload: { post: r.post } }; }
+    if (tool === 'delete_post') { await gql(BQ.del, { input: { id: args.postId } }); return { payload: { ok: true } }; }
+    if (tool === 'list_posts') {
+      const input = { organizationId: args.organizationId, filter: { channelIds: args.channelIds, status: args.status }, sort: args.sort };
+      const d = await gql(BQ.posts, { input, first: args.first || 50 }); return { payload: d.posts };
+    }
+    throw { code: 'web', friendly: 'Not available on the website.' };
+  }
+
+  // ---- Settings (Buffer key) ----
+  function openSettings() {
+    let m = document.getElementById('setModal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'setModal'; m.className = 'gate';
+      m.innerHTML = `<form class="box"><h1 style="font-size:26px">Settings</h1>
+        <p class="muted" style="margin:0">Bolt posts to your social accounts through Buffer.</p>
+        <ol style="margin:0;padding-left:20px;display:grid;gap:4px"><li>Open <a href="https://publish.buffer.com/settings/api" target="_blank" rel="noopener">Buffer → Settings → API</a></li><li>Create a key named <b>Bolt</b> and copy it</li><li>Paste it below and save</li></ol>
+        <label>Buffer API key<input type="password" id="bufKeyIn" autocomplete="off" placeholder="Paste your Buffer API key"></label>
+        <button class="go" type="submit">Save</button><div class="msg" id="setMsg" role="status"></div>
+        <div class="links"><a href="#" id="setClose">Close</a><a href="#" id="setRemove">Remove key</a></div></form>`;
+      document.body.appendChild(m);
+      const msg = m.querySelector('#setMsg'), go = m.querySelector('.go');
+      const save = async key => { go.disabled = true; msg.textContent = 'Checking with Buffer…';
+        try { await api({ action: 'set_buffer_key', key }); msg.textContent = key ? 'Connected to Buffer.' : 'Key removed.'; if (me) me.buffer = !!key; setTimeout(() => { m.hidden = true; if (key) location.reload(); }, 900); }
+        catch (e) { msg.textContent = e.message || 'Could not save.'; } finally { go.disabled = false; } };
+      m.querySelector('form').onsubmit = e => { e.preventDefault(); const k = m.querySelector('#bufKeyIn').value.trim(); if (!k) { msg.textContent = 'Paste your key first.'; return; } save(k); };
+      m.querySelector('#setClose').onclick = e => { e.preventDefault(); m.hidden = true; };
+      m.querySelector('#setRemove').onclick = e => { e.preventDefault(); save(''); };
+    }
+    m.querySelector('#setMsg').textContent = me && me.buffer ? 'Buffer is connected. Paste a new key to replace it.' : '';
+    m.hidden = false;
+  }
+
+  const services = {
+    db: () => makeDb(),
+    user: () => ({ id: async () => session && session.user.id }),
+    sample: () => ({ json: (prompt, opts = {}) => api({ action: 'ai', prompt, system: opts.system }, opts.signal) }),
+    downloads: () => ({ save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } }),
+    mcp: () => ({ callTool: bufferTool })
+  };
+  window.claude = { use: async n => { if (!services[n]) throw { code: 'unavailable' }; return services[n](); } };
+
+  // ---- login screen ----
+  const $g = s => document.getElementById(s);
+  let mode = 'in';
+  function setMode(m) {
+    mode = m;
+    $g('gateTitle').textContent = m === 'up' ? 'Create your account' : m === 'reset' ? 'Reset your password' : m === 'newpass' ? 'Choose a new password' : 'Sign in';
+    $g('gGo').textContent = m === 'up' ? 'Create account' : m === 'reset' ? 'Email me a reset link' : m === 'newpass' ? 'Save password' : 'Sign in';
+    $g('gPassWrap').hidden = m === 'reset';
+    $g('gEmail').parentElement.hidden = m === 'newpass';
+    $g('gPass').autocomplete = m === 'in' ? 'current-password' : 'new-password';
+    $g('gSwitch').textContent = m === 'in' ? 'Create an account' : 'I already have an account';
+    $g('gForgot').hidden = m !== 'in';
+    $g('gMsg').textContent = '';
+  }
+  function showGate(m) { setMode(m || 'in'); $g('gate').hidden = false; }
+  $g('gSwitch').onclick = e => { e.preventDefault(); setMode(mode === 'in' ? 'up' : 'in'); };
+  $g('gForgot').onclick = e => { e.preventDefault(); setMode('reset'); };
+  $g('gateForm').onsubmit = async e => {
+    e.preventDefault();
+    const email = $g('gEmail').value.trim(), password = $g('gPass').value, msg = $g('gMsg'), go = $g('gGo');
+    go.disabled = true; msg.textContent = '';
+    try {
+      const redirect = location.origin + location.pathname;
+      if (mode === 'in') { const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error; }
+      else if (mode === 'up') {
+        if (password.length < 8) throw { message: 'Use at least 8 characters for your password.' };
+        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect } }); if (error) throw error;
+        if (!data.session) { msg.textContent = 'Check your email to confirm your account, then sign in.'; setTimeout(() => setMode('in'), 50); }
+      } else if (mode === 'reset') {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect }); if (error) throw error;
+        msg.textContent = 'If that email has an account, a reset link is on its way.';
+      } else if (mode === 'newpass') {
+        if (password.length < 8) throw { message: 'Use at least 8 characters for your password.' };
+        const { error } = await sb.auth.updateUser({ password }); if (error) throw error;
+        $g('gate').hidden = true; start();
+      }
+    } catch (err) {
+      msg.textContent = /invalid login/i.test(err.message || '') ? 'That email and password don’t match.' : (err.message || 'Something went wrong.');
+    } finally { go.disabled = false; }
+  };
+
+  let started = false, onReady = null;
+  async function start() {
+    if (started) return; started = true;
+    $g('gate').hidden = true;
+    try { me = await api({ action: 'me' }); } catch { me = null; }
+    const hdr = document.querySelector('header.top');
+    if (hdr && !document.getElementById('acct')) {
+      const d = document.createElement('div'); d.className = 'acct'; d.id = 'acct';
+      d.innerHTML = `<span class="muted"></span><button type="button" id="setBtn">Settings</button><button type="button" id="outBtn">Sign out</button>`;
+      d.querySelector('span').textContent = session.user.email;
+      d.querySelector('#setBtn').onclick = openSettings;
+      d.querySelector('#outBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+      hdr.appendChild(d);
+    }
+    // returning from Stripe checkout
+    const qs = new URLSearchParams(location.search), ck = qs.get('checkout');
+    if (ck) {
+      history.replaceState(null, '', location.pathname);
+      if (ck !== 'cancel') { try { await api({ action: 'confirm', session: ck }); me = await api({ action: 'me' }); } catch (e) { console.error(e); } }
+    }
+    if (me && me.billing && !me.owner) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Billing';
+      b.onclick = async () => { b.disabled = true; try { location.href = (await api({ action: 'portal' })).url; } catch (e) { alert(e.message || 'Could not open billing.'); b.disabled = false; } };
+      document.getElementById('acct').insertBefore(b, document.getElementById('setBtn'));
+    }
+    if (me && !me.active) { showPlans(ck && ck !== 'cancel'); return; }
+    // Find clients is an Agency feature
+    if (me && !me.owner && me.plan === 'starter') { const st = document.createElement('style'); st.textContent = 'nav a[data-v=leads]{display:none}'; document.head.appendChild(st); if (location.hash === '#leads') location.hash = '#create'; }
+    if (me && me.status === 'trialing' && me.trial_ends) {
+      const days = Math.max(0, Math.ceil((new Date(me.trial_ends) - Date.now()) / 864e5));
+      setTimeout(() => { const t = document.getElementById('toast'); if (t) { t.textContent = `Free trial: ${days} day${days === 1 ? '' : 's'} left.`; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 5000); } }, 800);
+    }
+    onReady && onReady(me);
+  }
+
+  function showPlans(justPaid) {
+    let m = document.getElementById('plans');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'plans'; m.className = 'gate';
+      const plan = (id, name, price, trial, items) => `<div class="pl"><h2 style="font-size:24px">${name}</h2><div><b style="font:700 34px 'Space Grotesk'">$${price}</b><span class="muted">/month + tax</span></div>
+        <ul>${items.map(i => `<li>${i}</li>`).join('')}</ul><button class="go" data-plan="${id}">${trial ? 'Start 7-day free trial' : 'Get started'}</button>${trial ? '<span class="muted" style="font-size:14px">No charge for 7 days. Cancel anytime.</span>' : ''}</div>`;
+      m.innerHTML = `<div class="box" style="width:min(980px,100%)"><h1>Choose your plan</h1>
+        <p class="muted" style="margin:0">Pick a plan to start using Bolt. You can change or cancel anytime from Billing.</p>
+        <div class="plgrid">
+        ${plan('starter', 'Starter', 29, true, ['1 business', 'Social posts, ads, emails & blogs', '300 AI writes + 40 AI images a month', 'Calendar & auto-posting via Buffer'])}
+        ${plan('agency', 'Agency', 79, true, ['Multiple client brands', 'Find clients: audits & pitch emails', '1,000 AI writes + 120 AI images a month', 'Everything in Starter'])}
+        ${plan('dfy', 'Done-For-You', 299, false, ['We run Bolt for you', 'Monthly content calendar', 'Posting handled by our team', 'Unlimited AI'])}
+        </div><div class="msg" id="plMsg" role="status"></div>
+        <div class="links"><span class="muted">Signed in as ${(session.user.email || '').replace(/[<>&"]/g, '')}</span><a href="#" id="plOut">Sign out</a></div></div>`;
+      document.body.appendChild(m);
+      m.querySelectorAll('[data-plan]').forEach(b => b.onclick = async () => {
+        m.querySelectorAll('[data-plan]').forEach(x => x.disabled = true); m.querySelector('#plMsg').textContent = 'Opening secure checkout…';
+        try { location.href = (await api({ action: 'checkout', plan: b.dataset.plan })).url; }
+        catch (e) { m.querySelector('#plMsg').textContent = e.message || 'Could not start checkout.'; m.querySelectorAll('[data-plan]').forEach(x => x.disabled = false); }
+      });
+      m.querySelector('#plOut').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
+    }
+    if (justPaid) m.querySelector('#plMsg').textContent = 'Payment received. If this screen stays, refresh in a few seconds.';
+    m.hidden = false;
+  }
+
+  sb.auth.onAuthStateChange((ev, s) => {
+    session = s;
+    if (ev === 'PASSWORD_RECOVERY') { setTimeout(() => showGate('newpass'), 0); return; }
+    // run outside the auth callback (calling Supabase inside it can freeze sign-in)
+    if (s && !started && mode !== 'newpass') setTimeout(start, 0);
+  });
+  (async () => {
+    const { data } = await sb.auth.getSession(); session = data.session;
+    if (session) start(); else showGate('in');
+  })();
+
+  return { api, sb, openSettings, ready: f => { onReady = f; if (started) f(me); }, me: () => me };
+})();
+</script>
