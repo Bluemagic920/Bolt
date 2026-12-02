@@ -108,7 +108,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:600}
 </head>
 <body>
 <header class="top">
-  <div class="logo"><svg width="34" height="34" viewBox="0 0 200 200" role="img" aria-label="Bolt logo"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><text x="100" y="158" text-anchor="middle" font-family="Archivo, sans-serif" font-weight="900" font-size="168" fill="#0b1b3a">B</text><path d="M118 8 L74 104 H102 L84 192 L136 92 H108 L130 8 Z" fill="#ffd21f"/></svg><span style="font:900 22px Archivo,sans-serif;letter-spacing:-.5px">Bolt</span> <span style="font:500 14px Inter;color:var(--soft)">by Zeus One</span></div>
+  <div class="logo"><svg width="34" height="34" viewBox="0 0 200 200" role="img" aria-label="Bolt logo"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/><path d="M118 8 L74 104 H102 L84 192 L136 92 H108 L130 8 Z" fill="#ffd21f"/></svg><span style="font:900 22px Archivo,sans-serif;letter-spacing:-.5px">Bolt</span> <span style="font:500 14px Inter;color:var(--soft)">by Zeus One</span></div>
   <select id="brandSel" class="brandsel" aria-label="Brand"></select>
   <nav><a href="#create" data-v="create">Create</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#leads" data-v="leads">Find clients</a><a href="#brands" data-v="brands">Brands</a></nav>
 </header>
@@ -174,7 +174,7 @@ function safeUrl(u){const x=new URL(u);if(!/^https?:$/.test(x.protocol))throw {m
 async function fetchBig(fn,field,u){
   const s=safeUrl(u),t='q'+Math.random().toString(36).slice(2,8);const cid=(Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,'').slice(0,24);
   const meta=await sql(`select reader.${fn}('${cid}', $${t}$${s}$${t}$) as r`);if(!meta||!meta.ok||!meta.len)return meta?{...meta,[field]:''}:meta;
-  let data='';for(let off=1;off<=meta.len;off+=24000){const part=await sql(`select reader.chunk('${cid}', ${off}, 24000) as r`);data+=(part&&part.d)||''}
+  let data='';for(let off=1;off<=meta.len;off+=90000){const part=await sql(`select reader.chunk('${cid}', ${off}, 90000) as r`);data+=(part&&part.d)||''}
   return {...meta,[field]:data};
 }
 async function fetchPage(u){return fetchBig('fetch_page_to','html',u)}
@@ -363,9 +363,30 @@ ${extra?'ABOUT PAGE: '+extra:''}`;
 }
 const arr=a=>Array.isArray(a)?a.map(String).filter(Boolean).slice(0,12):[];
 
+/* ---------- AI images ---------- */
+async function smallRef(dataUrl){const img=await loadImg(dataUrl);const sc=Math.min(1,512/Math.max(img.naturalWidth,img.naturalHeight));const cv=document.createElement('canvas');cv.width=Math.round(img.naturalWidth*sc);cv.height=Math.round(img.naturalHeight*sc);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return {mime:'image/jpeg',b64:cv.toDataURL('image/jpeg',.8).split(',')[1]}}
+async function generateImage(b,g,caption,size,onStep){
+  const step=t=>onStep&&onStep(t);
+  const styleImgs=imagesOf(b.id).filter(i=>i.kind==='post'||i.kind==='ai').slice(0,2);
+  step('Writing the scene…');
+  const p=await ask(`You art-direct a social media image for this brand.\n\n${brief(b)}\n\nPOST HEADLINE: ${g.headline||''}\nPOST TEXT: ${String(caption||'').slice(0,600)}\nBRAND COLORS: ${Object.values(pal(b)).join(', ')}\n${styleImgs.length?'Style reference images will be attached: match their look, lighting and palette, but create a NEW scene.':''}\n\nWrite one image-generation prompt for a photorealistic, premium product-style image that shows the post's idea through one clear object or scene (a visual metaphor is fine). Use the brand's colors and mood. Leave calm empty space in the lower third for a headline. Absolutely no text, letters, numbers, logos or watermarks in the image. Under 90 words.\nReply with only JSON: {"prompt":""}`,{modelTier:'quick',cache:false});
+  const prompt=p&&p.prompt;if(!prompt)throw {message:'Could not write the image description.'};
+  const refs=[];for(const i of styleImgs){try{refs.push(await smallRef(i.data))}catch{}}
+  step('Creating the image… (about 20–40 seconds)');
+  const aspect={square:'1:1',portrait:'4:5',story:'9:16',wide:'16:9'}[size]||'1:1';
+  const req=JSON.stringify({prompt,refs,aspect});const t='g'+Math.random().toString(36).slice(2,8);
+  const cid=(Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g,'').slice(0,24);
+  const meta=await sql(`select reader.gen_image_to('${cid}', $${t}$${req}$${t}$::jsonb) as r`);
+  if(!meta||!meta.ok||!meta.len)throw {message:(meta&&meta.error)||'The image service did not return an image.'};
+  step('Saving…');let data='';for(let off=1;off<=meta.len;off+=90000){const part=await sql(`select reader.chunk('${cid}', ${off}, 90000) as r`);data+=(part&&part.d)||''}
+  const g2=await shrink(`data:${meta.type||'image/jpeg'};base64,${data}`,1080,false);
+  const id=rid();await put('images',{id,brandId:b.id,kind:'ai',name:(g.headline||'AI image').slice(0,80),prompt:prompt.slice(0,500),data:g2.data,createdAt:Date.now()});
+  imgCache.delete(id);imgCache.set(id,loadImg(g2.data).catch(()=>null));return id;
+}
+
 /* ---------- creatives ---------- */
 const SIZES={square:[1080,1080,'Square'],portrait:[1080,1350,'Portrait'],story:[1080,1920,'Story'],wide:[1200,628,'Wide']};
-const TEMPLATES=['photo','split','statement','tips','question'];
+const TEMPLATES=['showcase','photo','split','statement','tips','question','asis'];
 const loadedFonts=new Set();
 function loadFont(f){if(!fontOk(f)||loadedFonts.has(f))return;loadedFonts.add(f);const fam=f.replace(/ /g,'+');for(const q of ['',':wght@700',':wght@800']){const l=document.createElement('link');l.rel='stylesheet';l.href=`https://fonts.googleapis.com/css2?family=${fam}${q}&display=swap`;document.head.appendChild(l)}}
 async function fontsReady(...fs){for(const f of fs)loadFont(f);await Promise.race([Promise.all(fs.flatMap(f=>[document.fonts.load(`800 40px "${f}"`),document.fonts.load(`700 40px "${f}"`),document.fonts.load(`400 40px "${f}"`)])).catch(()=>{}),sleep(2500)])}
@@ -389,8 +410,25 @@ async function paint(cv,b,g,size='square'){
   const [W,H]=SIZES[size]||SIZES.square;cv.width=W;cv.height=H;const c=cv.getContext('2d');c.textBaseline='top';
   const C=pal(b),hf=fontOk(b.fonts?.heading)?b.fonts.heading:'Space Grotesk',bf=fontOk(b.fonts?.body)?b.fonts.body:'Inter';await fontsReady(hf,bf);
   const u=Math.min(W,H)/1080,pad=Math.round(76*u),wide=W>H*1.3;
-  const photo=await getImg(g.imageId);let t=g.template;if((t==='photo'||t==='split')&&!photo)t='statement';if(!TEMPLATES.includes(t))t=photo?'photo':'statement';
+  const photo=await getImg(g.imageId);let t=g.template;if((t==='photo'||t==='split')&&!photo)t='statement';if(t==='asis'&&!photo)t='showcase';if(!TEMPLATES.includes(t))t=photo?'photo':'statement';
   const head=g.headline||b.name,sub=g.sub||'',cta=g.cta||'';const mh=Math.round(64*u);
+  if(t==='asis'){cover(c,photo,0,0,W,H);return}
+  if(t==='showcase'){
+    const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#0b0b0d');bg.addColorStop(1,'#18140e');c.fillStyle=bg;c.fillRect(0,0,W,H);
+    let sd=7;for(const ch of String(head))sd=(sd*31+ch.charCodeAt(0))>>>0;const rnd=()=>((sd=(sd*1664525+1013904223)>>>0)/4294967296);
+    c.lineCap='round';c.lineJoin='round';for(let i=0;i<10;i++){c.strokeStyle=rgba(C.accent,.06+rnd()*.2);c.lineWidth=(.6+rnd()*1.8)*u;c.beginPath();let x=rnd()*W,y=rnd()*H*.3;c.moveTo(x,y);for(let k=0;k<5;k++){x+=(rnd()-.45)*W*.3;y+=rnd()*H*.25;c.lineTo(x,y)}c.stroke()}
+    const logo=b.logo?await loadImg(b.logo).catch(()=>null):null;const lh=Math.round((wide?80:110)*u),mw=W-pad*2;let y;
+    if(photo){const ph=H*(wide?.5:.44),s2=Math.min(mw/photo.width,ph/photo.height),iw=photo.width*s2,ih=photo.height*s2,ix=(W-iw)/2,iy=pad*.8;
+      c.save();c.shadowColor=rgba(C.accent,.5);c.shadowBlur=70*u;rr(c,ix,iy,iw,ih,22*u);c.fillStyle='#000';c.fill();c.restore();
+      c.save();rr(c,ix,iy,iw,ih,22*u);c.clip();c.drawImage(photo,ix,iy,iw,ih);c.restore();y=iy+ih+40*u}
+    const hfit=fit(c,head,hf,800,mw,H*(photo?.16:.34),(photo?92:128)*u,34*u,1.08),sfit=sub?fit(c,sub,bf,500,mw*.9,H*.1,36*u,22*u,1.3):null;
+    c.strokeStyle=rgba(C.accent,.85);c.lineWidth=2*u;const rule=yy=>{c.beginPath();c.moveTo(W/2-110*u,yy);c.lineTo(W/2+110*u,yy);c.stroke();c.fillStyle=C.accent;c.beginPath();c.arc(W/2,yy,5*u,0,7);c.fill()};
+    if(y===undefined){y=(H-lh-hOf(hfit)-(sfit?20*u+hOf(sfit):0))/2;rule(y-36*u)}
+    y=draw(c,hfit,0,y,'#ffffff','center',W);if(sfit)y=draw(c,sfit,0,y+20*u,C.accent,'center',W);if(!photo)rule(y+36*u);
+    if(logo){const sc=Math.min(lh/logo.height,(W*.5)/logo.width),lw=logo.width*sc,lhh=logo.height*sc;c.drawImage(logo,(W-lw)/2,H-pad*.6-lhh,lw,lhh)}
+    else{c.font=`700 ${Math.round(42*u)}px "${hf}", sans-serif`;c.fillStyle=C.accent;c.textAlign='center';c.fillText(b.name||'',W/2,H-pad-42*u);c.textAlign='left'}
+    return;
+  }
   if(t==='photo'){
     cover(c,photo,0,0,W,H);const gr=c.createLinearGradient(0,H*.3,0,H);gr.addColorStop(0,rgba(C.ink,0));gr.addColorStop(1,rgba(C.ink,.9));c.fillStyle=gr;c.fillRect(0,0,W,H);
     const mw=wide?W*.62:W-pad*2;const hfit=fit(c,head,hf,800,mw,H*(wide?.42:.3),118*u,40*u),sfit=sub?fit(c,sub,bf,500,mw,H*.14,42*u,24*u,1.3):null;
@@ -428,7 +466,7 @@ async function download(cv,name){
 /* ---------- prompts ---------- */
 function brief(b){
   const imgs=imagesOf(b.id);
-  const photos=imgs.map(i=>{const p=(b.products||[]).find(x=>x.imageId===i.id);return `${i.id}: ${p?'product photo of '+p.name+(p.price?' ('+p.price+')':''):(i.name||i.kind+' photo')}`}).join('\n');
+  const photos=imgs.map(i=>{const p=(b.products||[]).find(x=>x.imageId===i.id);return `${i.id}: ${i.kind==='post'?'finished post design that already has its own text ("'+(i.name||'').slice(0,60)+'"); only use with template asis':p?'product photo of '+p.name+(p.price?' ('+p.price+')':''):(i.name||i.kind+' photo')}`}).join('\n');
   return `BRAND: ${b.name}${b.tagline?' — '+b.tagline:''}
 About: ${b.summary}
 Industry: ${b.industry}${b.location?' | Location: '+b.location:''}
@@ -446,7 +484,7 @@ PHOTOS AVAILABLE (use the id exactly, or "" for none):
 ${photos||'none'}
 RULES: Write in the brand's voice. Never invent prices, discounts, reviews, testimonials, awards, statistics or guarantees that are not in this brief. Plain, human language; no clichés like "elevate" or "unlock".`;
 }
-const GRAPHIC=`"graphic":{"template":"photo|split|statement|tips|question","imageId":"a photo id or ''","headline":"max 8 words","sub":"max 16 words; for tips: 3 short items separated by |","cta":"2-4 words"}  (use photo or split only with an imageId; feature products often when photos exist)`;
+const GRAPHIC=`"graphic":{"template":"showcase|photo|split|statement|tips|question|asis","imageId":"a photo id or ''","headline":"max 8 words","sub":"max 16 words; for tips: 3 short items separated by |","cta":"2-4 words"}  (showcase = premium dark design with the photo above a centered headline; photo/split need an imageId; asis posts a finished design image unchanged; feature products often when photos exist)`;
 function promptFor(tool,b,{topic,count,platforms}){
   const t=topic?`Focus: ${topic}.`:'Pick the strongest angles from the content themes and products.';
   if(tool==='social')return `${brief(b)}\n\nTASK: Write ${count} different social posts. Platforms to use, in rotation: ${platforms.join(', ')}. ${t}\nPlatform rules: ${platforms.map(p=>p+': '+NORMS[p]).join(' ')}\nReply with only a JSON array of {"platform":"","hook":"first line that stops the scroll","caption":"full caption","hashtags":["#tag"],${GRAPHIC}}`;
@@ -692,6 +730,7 @@ function openPost(p,onDesign){
   const b=S.brands.find(x=>x.id===p.brandId)||brand();let g={...gFix(p.graphic,b)};let size='square';const imgs=imagesOf(b.id);const sheet=$('#sheet');const saved=!!p.id;
   sheet.innerHTML=`<div style="display:grid;gap:10px;align-content:start"><canvas id="pv"></canvas>
   <div class="row">${Object.entries(SIZES).map(([k,v])=>`<button class="chip ${k===size?'on':''}" data-sz="${k}">${v[2]}</button>`).join('')}</div>
+  <div class="row"><button class="btn sm" id="genBtn">Generate AI image (about 7¢)</button><span id="genNote" class="small muted"></span></div>
   <div class="row"><button class="btn sm" id="tplBtn">Try another layout</button>${imgs.length?'<button class="btn sm" id="phBtn">Try another photo</button>':''}<button class="btn sm" id="dlBtn">Download image</button></div>
   <label>Headline on image<input id="gh" value="${esc(g.headline)}"></label><label>Smaller text<input id="gs" value="${esc(g.sub)}"></label><label>Button text<input id="gc" value="${esc(g.cta)}"></label></div>
   <div style="display:grid;gap:12px;align-content:start"><div class="row" style="justify-content:space-between"><h2>${esc(p.platform||'Post')}</h2><button class="btn sm" id="closeBtn">Close</button></div>
@@ -701,10 +740,11 @@ function openPost(p,onDesign){
   <div class="row">${saved?(p.status==='scheduled'?'<button class="btn go" id="resBtn">Update in Buffer</button><button class="btn" id="unBtn">Pull it back</button>':`<button class="btn go" id="apBtn">${p.status==='approved'?'Save':'Approve'}</button>${p.status==='approved'?'<button class="btn" id="unBtn">Hold it</button>':''}`):'<button class="btn go" id="useBtn">Use this design</button>'}<button class="btn" id="cpBtn">Copy caption</button>${saved?'<button class="btn" id="rmBtn">Delete</button>':''}</div></div>`;
   $('#modal').classList.add('open');const cv=$('#pv');const redraw=()=>paint(cv,b,g,size);redraw();
   sheet.querySelectorAll('[data-sz]').forEach(x=>x.onclick=()=>{size=x.dataset.sz;sheet.querySelectorAll('[data-sz]').forEach(y=>y.classList.toggle('on',y===x));redraw()});
-  $('#tplBtn').onclick=()=>{const opts=TEMPLATES.filter(t=>g.imageId||!['photo','split'].includes(t));g.template=opts[(opts.indexOf(g.template)+1)%opts.length];redraw()};
-  $('#phBtn')&&($('#phBtn').onclick=()=>{const ids=imgs.map(i=>i.id);g.imageId=ids[(ids.indexOf(g.imageId)+1)%ids.length];if(!['photo','split'].includes(g.template))g.template='photo';redraw()});
+  $('#tplBtn').onclick=()=>{const opts=TEMPLATES.filter(t=>g.imageId||!['photo','split','asis'].includes(t));g.template=opts[(opts.indexOf(g.template)+1)%opts.length];redraw()};
+  $('#phBtn')&&($('#phBtn').onclick=()=>{const ids=imgs.map(i=>i.id);g.imageId=ids[(ids.indexOf(g.imageId)+1)%ids.length];const im=imgs.find(i=>i.id===g.imageId);if(im&&im.kind==='post')g.template='asis';else if(!['photo','split','showcase'].includes(g.template))g.template='showcase';redraw()});
   let tm;for(const [id,k] of [['gh','headline'],['gs','sub'],['gc','cta']])$('#'+id).oninput=e=>{g[k]=e.target.value;clearTimeout(tm);tm=setTimeout(redraw,250)};
   $('#dlBtn').onclick=()=>download(cv,slug(b.name)+'-'+(p.date||'post')+'-'+size+'.png');
+  $('#genBtn').onclick=async e=>{const btn=e.target,note=$('#genNote');btn.disabled=true;try{const id=await generateImage(b,g,$('#pc').value,size,t=>note.textContent=t);g.imageId=id;if(['asis','statement','tips','question'].includes(g.template))g.template='showcase';note.textContent='Done. Tap again for another version.';redraw()}catch(x){note.textContent=x&&x.code?(x.code in {not_granted:1,rate_limited:1,invalid_json:1,refused:1}?sampleMsg(x):mcpMsg(x)):'Image failed: '+((x&&x.message)||'unknown error')}finally{btn.disabled=false}};
   $('#cpBtn').onclick=()=>copy($('#pc').value+'\n\n'+$('#ph').value);
   const close=()=>$('#modal').classList.remove('open');$('#closeBtn').onclick=close;
   const collect=()=>({...p,caption:$('#pc').value,hashtags:$('#ph').value.split(/\s+/).filter(Boolean),graphic:g,...(saved?{date:$('#pd').value,time:$('#pt').value,platform:$('#pp').value}:{})});
@@ -718,6 +758,19 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').cl
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').classList.remove('open')});
 
 /* ---------- brands ---------- */
+async function copyToWeb(btn,note){
+  btn.disabled=true;let done=0,fail=0;const all=[];
+  for(const k of ['brands','posts','images','saved','leads','ideas'])for(const d of (S[k]||[]))all.push([k,d]);
+  try{
+    for(const [k,d] of all){
+      const {id,...data}=d;const t='w'+Math.random().toString(36).slice(2,9);const js=JSON.stringify(data);
+      if(js.includes('$'+t+'$')||String(id).includes('$'+t+'$')){fail++;continue}
+      try{await sql(`insert into public.bolt_import(col,id,data) values ('${k}', $${t}$${id}$${t}$, $${t}$${js}$${t}$::jsonb) on conflict (col,id) do update set data=excluded.data returning 1 as r`);done++}catch(e){fail++}
+      note.textContent=`Copied ${done} of ${all.length}…`;
+    }
+    note.textContent=`Done: copied ${done} items${fail?`, ${fail} could not be copied`:''}. Tell Claude it’s finished.`;
+  }catch(e){note.textContent=mcpMsg(e)}finally{btn.disabled=false}
+}
 function viewBrands(app){
   const b=brand();const imgs=imagesOf(b.id);const C=pal(b);
   app.innerHTML=`<section style="display:grid;gap:16px"><div class="row" style="justify-content:space-between"><h1>Brands</h1><button class="btn go" id="addB">+ Add a brand</button></div>
@@ -727,7 +780,8 @@ function viewBrands(app){
   <details ${S.openChan?'open':''}><summary>Social accounts (Buffer)</summary><div id="chanBox" style="display:grid;gap:10px"></div></details>
   <details><summary>Logo and photos (${imgs.length})</summary><div style="display:grid;gap:10px"><div class="row">${b.logo?`<img alt="Logo" src="${esc(b.logo)}" style="height:56px;background:#fff;border-radius:10px;padding:6px">`:'<span class="muted">No logo yet</span>'}<label class="btn sm" style="display:inline-flex;align-items:center">Upload logo<input type="file" accept="image/*" id="logoIn" hidden></label></div>
   <div class="thumbs">${imgs.map(i=>`<span style="position:relative"><img alt="" src="${esc(i.data)}"><button class="btn sm" data-rmimg="${esc(i.id)}" style="position:absolute;right:2px;top:2px;min-height:28px;padding:2px 8px">×</button></span>`).join('')}</div>
-  <label class="btn" style="display:inline-flex;width:max-content;align-items:center">Upload photos<input type="file" accept="image/*" multiple id="photoIn" hidden></label><span class="small muted">Product shots, your shop, your team. They’ll show up in posts.</span></div></details>
+  <label class="btn" style="display:inline-flex;width:max-content;align-items:center">Upload photos<input type="file" accept="image/*" multiple id="photoIn" hidden></label><span class="small muted">Product shots, your shop, your team. They’ll show up in posts.</span>
+  <div><button class="btn" id="impPosts">Import images from my Facebook & LinkedIn posts</button> <span id="impNote" class="small muted"></span></div></div></details>
   <details><summary>Brand details</summary><div style="display:grid;gap:10px">
     <div class="f2"><label>Name<input data-f="name" value="${esc(b.name)}"></label><label>Tagline<input data-f="tagline" value="${esc(b.tagline)}"></label></div>
     <label>About<textarea data-f="summary">${esc(b.summary)}</textarea></label>
@@ -738,8 +792,10 @@ function viewBrands(app){
     <div><b>Colors</b><div class="colors">${['primary','secondary','accent','ink','paper'].map(k=>`<label>${{primary:'Main',secondary:'Second',accent:'Pop',ink:'Text',paper:'Background'}[k]}<input type="color" data-c="${k}" value="${esc(C[k])}"></label>`).join('')}</div></div>
     <div class="f2"><label>Heading font (Google Fonts name)<input data-f="fonts.heading" value="${esc(b.fonts?.heading)}"></label><label>Body font<input data-f="fonts.body" value="${esc(b.fonts?.body)}"></label></div>
     <div class="row"><button class="btn go" id="saveB">Save changes</button><span id="bs" class="small muted"></span></div></div></details>
+  <details><summary>Move my work to the website</summary><p class="small muted">Copies all brands, posts, photos and leads to your account at profitharborai.com/app. Your work here stays as it is.</p><button class="btn" id="toWeb">Copy everything to the website</button> <span id="toWebNote" class="small muted"></span></details>
   <details><summary>Remove this brand</summary><p class="small muted">Deletes the brand, its photos and its planned posts.</p><button class="btn" id="delB">Delete ${esc(b.name)}</button></details></div></section>`;
   renderChannels(b);
+  $('#toWeb').onclick=()=>copyToWeb($('#toWeb'),$('#toWebNote'));
   app.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{S.cur=x.dataset.b;localSet('cur',S.cur);refresh()});
   $('#addB').onclick=()=>{S.onboard={stage:'start'};refresh()};
   app.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>put('brands',{...b,mode:x.dataset.mode}).then(()=>toast('Saved')));
@@ -752,6 +808,7 @@ function viewBrands(app){
   $('#logoIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const g=await shrink(f,500,true);await put('brands',{...b,logo:g.data});toast('Logo saved')}catch{toast('That image didn’t work. Try a PNG or JPG.')}};
   $('#photoIn').onchange=async e=>{let n=0;for(const f of [...e.target.files].slice(0,12)){try{const g=await shrink(f,1080,false);await put('images',{id:rid(),brandId:b.id,kind:'upload',name:f.name.replace(/\.[^.]+$/,'').slice(0,60),data:g.data,createdAt:Date.now()});n++}catch{}}toast(n?`Added ${n} photo${n>1?'s':''}`:'Those images didn’t work.')};
   app.querySelectorAll('[data-rmimg]').forEach(x=>x.onclick=()=>del('images',x.dataset.rmimg));
+  $('#impPosts').onclick=e=>importFromPosts(b,e.target);
   $('#delB').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again to delete for good';return}
     for(const p of S.posts.filter(p=>p.brandId===b.id))await del('posts',p.id);for(const i of imagesOf(b.id))await del('images',i.id);for(const s of S.saved.filter(s=>s.brandId===b.id))await del('saved',s.id);await del('brands',b.id);S.cur=null;toast('Brand deleted')};
 }
@@ -807,6 +864,21 @@ Reply with only JSON: {"business":"their business name","industry":"","city":"if
     }catch(e){toast(`${u}: `+(e.code&&e.code in {not_granted:1,rate_limited:1,invalid_json:1,refused:1}?sampleMsg(e):mcpMsg(e)),6000)}
   }
   S.leadBusy='';S.lUrls='';refresh();toast(`${done} lead${done===1?'':'s'} ready`);
+}
+
+async function importFromPosts(b,btn){
+  const note=$('#impNote');btn.disabled=true;const say=t=>{if(note)note.textContent=t};
+  try{
+    say('Looking through your posts…');await bufferInit();
+    const ids=[...new Set(PLATFORMS.map(p=>chanFor(b,p)).filter(Boolean))];if(!ids.length){say('Pick this brand’s social accounts first (Social accounts, above).');btn.disabled=false;return}
+    const res=payloadOf(await K.mcp.callTool('Buffer','list_posts',{organizationId:BUF.org,channelIds:ids,status:['sent'],first:50,sort:[{field:'dueAt',direction:'desc'}]},{cache:false}));
+    const posts=((res&&res.edges)||[]).map(e=>e.node).filter(Boolean);const key=String(b.name||'').toLowerCase().replace(/\s+by\s+.*$/,'').trim();
+    const have=new Set(S.images.filter(i=>i.brandId===b.id&&i.src).map(i=>i.src));const seen=new Set();let list=[];
+    for(const p of posts){const txt=String(p.text||'');if(key&&!txt.toLowerCase().includes(key))continue;for(const a of p.assets||[]){const u=a.source||a.thumbnail;if(a.type==='image'&&u&&!have.has(u)&&!seen.has(u)&&/^https:/.test(u)){seen.add(u);list.push({u,name:txt.split('\n')[0].slice(0,80)})}}}
+    list=list.slice(0,24);if(!list.length){say('No new images found in this brand’s posts.');btn.disabled=false;return}
+    let n=0;for(const it of list){say(`Importing ${n+1} of ${list.length}…`);try{const g=await grabImage(it.u,1080,false);if(g){await put('images',{id:rid(),brandId:b.id,kind:'post',name:it.name,src:it.u,data:g.data,createdAt:Date.now()});n++}}catch(e){if(e&&['needs_reauth','server_not_connected','not_in_manifest'].includes(e.code))throw e}}
+    toast(`Imported ${n} image${n===1?'':'s'} from your posts`);say('');
+  }catch(e){say(e.code?bufMsg(e):(e.message||'Import failed.'))}finally{btn.disabled=false}
 }
 
 /* ---------- routing ---------- */
