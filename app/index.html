@@ -208,20 +208,27 @@ async function sendToBuffer(p,b){
   await put('posts',{...p,status:'scheduled',bufferId:bid||'',mediaUrl:saved.url,sentAt:Date.now()});
 }
 async function unsend(p){if(p.bufferId){try{await K.mcp.callTool('Buffer','delete_post',{postId:p.bufferId},{cache:false})}catch(e){if(e.code!=='tool_error')throw e}}}
-async function syncBuffer(manual){
+async function syncBuffer(manual,extra){
   if(S.syncing)return;S.syncing=true;
   try{
     await bufferInit();const today=ymd(new Date());let free=BUF.limit-S.posts.filter(p=>p.status==='scheduled'&&p.date>=today).length;
-    const queue=S.posts.filter(p=>p.status==='approved'&&p.date>=today).sort((a,c)=>(a.date+a.time).localeCompare(c.date+c.time));
+    const pool=extra?[...S.posts.filter(p=>p.id!==extra.id),extra]:S.posts;const queue=pool.filter(p=>p.status==='approved'&&p.date>=today).sort((a,c)=>(a.date+a.time).localeCompare(c.date+c.time));
     let sent=0,noChan=0;const errs=[];
     for(const p of queue){if(free<=0)break;const b=S.brands.find(x=>x.id===p.brandId);if(!b)continue;if(!chanFor(b,p.platform)){noChan++;continue}
       try{toast(`Sending to Buffer… ${sent+1}`,60000);await sendToBuffer(p,b);sent++;free--}catch(e){errs.push(bufMsg(e));if(e&&['needs_reauth','server_not_connected','not_in_manifest'].includes(e.code))break}}
     const waiting=queue.length-sent-noChan-errs.length;
     const parts=[];if(sent)parts.push(`${sent} post${sent>1?'s':''} scheduled in Buffer`);if(waiting>0)parts.push(`${waiting} waiting (Buffer’s free plan holds ${BUF.limit} at a time; open Bolt later to send more)`);if(noChan)parts.push(`${noChan} need a social account picked in Brands`);if(errs.length)parts.push(errs[0]);
-    if(parts.length||manual)toast(parts.join(' · ')||'Nothing waiting to send.',7000);
+    if(parts.length||manual||extra)toast(parts.join(' · ')||'Nothing waiting to send.',7000);
   }catch(e){toast(bufMsg(e),7000)}finally{S.syncing=false}
 }
-function autoSync(){if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&p.date>=ymd(new Date())&&(S.brands.find(b=>b.id===p.brandId)||{}).mode==='auto'))syncBuffer(false)}
+async function importPending(){
+  if(S.importing||!K.mcp)return;const todo=S.brands.filter(b=>Array.isArray(b.pendingImages)&&b.pendingImages.length);if(!todo.length)return;S.importing=true;
+  try{for(const b of todo){const left=[];let logo=b.logo,n=0;toast(`Adding brand images for ${b.name}…`,20000);
+    for(let k=0;k<b.pendingImages.length;k++){const it=b.pendingImages[k];try{if(it.kind==='logo'){const g=await grabImage(it.url,500,true);if(g){logo=g.data;n++}else left.push(it)}else{const g=await grabImage(it.url,1080,false);if(g){await put('images',{id:it.id,brandId:b.id,kind:it.kind||'photo',name:it.name||'',data:g.data,createdAt:Date.now()});n++}else left.push(it)}}catch(e){left.push(it);if(e&&['server_not_connected','needs_reauth','not_in_manifest','approval_required'].includes(e.code)){left.push(...b.pendingImages.slice(k+1));break}}}
+    const cur=S.brands.find(x=>x.id===b.id)||b;await put('brands',{...cur,logo,pendingImages:left});toast(`Added ${n} image${n===1?'':'s'} to ${b.name}${left.length?` (${left.length} still to fetch)`:''}`)}}
+  finally{S.importing=false}
+}
+function autoSync(){importPending();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&p.date>=ymd(new Date())&&(S.brands.find(b=>b.id===p.brandId)||{}).mode==='auto'))syncBuffer(false)}
 
 /* ---------- images ---------- */
 function loadImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('image'));i.src=src})}
@@ -695,7 +702,7 @@ function openPost(p,onDesign){
   const close=()=>$('#modal').classList.remove('open');$('#closeBtn').onclick=close;
   const collect=()=>({...p,caption:$('#pc').value,hashtags:$('#ph').value.split(/\s+/).filter(Boolean),graphic:g,...(saved?{date:$('#pd').value,time:$('#pt').value,platform:$('#pp').value}:{})});
   $('#useBtn')&&($('#useBtn').onclick=()=>{onDesign&&onDesign(g);close()});
-  $('#apBtn')&&($('#apBtn').onclick=async()=>{await put('posts',{...collect(),status:'approved'});toast('Approved');close();syncBuffer(false)});
+  $('#apBtn')&&($('#apBtn').onclick=async()=>{const np={...collect(),status:'approved'};await put('posts',np);toast('Approved. Sending to Buffer…');close();syncBuffer(false,np)});
   $('#unBtn')&&($('#unBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'draft',bufferId:''});toast('On hold');close()}catch(x){toast(bufMsg(x));e.target.disabled=false}});
   $('#resBtn')&&($('#resBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'approved',bufferId:''});close();syncBuffer(true)}catch(x){toast(bufMsg(x));e.target.disabled=false}});
   $('#rmBtn')&&($('#rmBtn').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent=p.status==='scheduled'?'Tap again: also removes it from Buffer':'Tap again to delete';return}try{if(p.status==='scheduled')await unsend(p);await del('posts',p.id);close()}catch(x){toast(bufMsg(x))}});
