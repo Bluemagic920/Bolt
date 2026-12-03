@@ -285,6 +285,28 @@ async function saveSub(uid: string, sub: any) {
            where user_id = ${uid}`;
 }
 
+// ---------- voiceover (Gemini text-to-speech) ----------
+async function speak(text: string, voice: string, style: string) {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw { code: "server", message: "Voiceover isn't set up yet." };
+  const prompt = `${style || "Read this like an upbeat, friendly social media ad voiceover, brisk and clear, finishing in about 10 seconds"}:\n${text}`;
+  let last = "";
+  for (const model of ["gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"]) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }),
+    });
+    const j = await r.json().catch(() => ({}));
+    const part = j?.candidates?.[0]?.content?.parts?.find((x: any) => x.inlineData)?.inlineData;
+    if (r.ok && part?.data) {
+      const rate = Number((/rate=(\d+)/.exec(part.mimeType || "") || [])[1]) || 24000;
+      return { b64: part.data, rate, mime: part.mimeType };
+    }
+    last = j?.error?.message || `status ${r.status}`;
+  }
+  throw { code: "server", message: "The voiceover couldn't be made right now (" + last + "). Try again, or make the video with music only." };
+}
+
 // ---------- business search (Gemini + Google Search) ----------
 async function findBusinesses(what: string, where: string) {
   const key = Deno.env.get("GEMINI_API_KEY");
@@ -405,6 +427,15 @@ Deno.serve(async (req) => {
       let r = rows[0]?.r;
       if (typeof r === "string") { try { r = JSON.parse(r); } catch { /* keep text */ } }
       return json({ result: r });
+    }
+
+    if (body.action === "tts") {
+      const text = String(body.text || "").trim().slice(0, 600);
+      if (!text) return json({ error: { code: "bad_request", message: "Nothing to read." } }, 400);
+      const voice = ["Puck", "Aoede", "Kore", "Charon", "Leda", "Fenrir"].includes(body.voice) ? body.voice : "Puck";
+      const over = await useQuota(a, "ai");
+      if (over) return json({ error: { code: "limit", message: over } }, 429);
+      return json({ result: await speak(text, voice, String(body.style || "")) });
     }
 
     if (body.action === "search_businesses") {
