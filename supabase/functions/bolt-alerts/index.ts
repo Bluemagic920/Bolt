@@ -5,7 +5,7 @@
 import postgres from "npm:postgres@3.4.5";
 
 const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 2, prepare: false });
-const APP = "https://profitharborai.com/app/";
+const APP = "https://bolt.profitharborai.com/app/";
 const FROM = Deno.env.get("RESEND_FROM") || "Bolt <alerts@mail.profitharborai.com>";
 const REPLY_TO = "support@profitharborai.com";
 
