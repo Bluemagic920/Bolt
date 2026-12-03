@@ -165,6 +165,87 @@ async function wpSite(uid: string, brandId: string) {
   return r[0];
 }
 
+// ---------- Owner blog on profitharborai.com (GitHub Pages repo) ----------
+const BLOG_REPO = "Bluemagic920/wealthforge-ai";
+const BLOG_URL = "https://profitharborai.com/blog";
+const hEsc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+async function gh(method: string, path: string, body?: unknown) {
+  const token = Deno.env.get("GITHUB_BLOG_TOKEN");
+  if (!token) throw { code: "no_github", message: "The blog isn't connected to GitHub yet (GITHUB_BLOG_TOKEN missing)." };
+  const r = await fetch(`https://api.github.com/repos/${BLOG_REPO}${path ? "/" + path : ""}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json", "User-Agent": "bolt-blog" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw { code: "github", status: r.status, message: "GitHub: " + (j?.message || r.status) };
+  return j;
+}
+// One commit with several files (text or base64) and deletions.
+async function ghCommit(message: string, files: { path: string; text?: string; b64?: string }[], deletes: string[] = []) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ref = await gh("GET", "git/ref/heads/main");
+    const parent = ref.object.sha;
+    const base = (await gh("GET", `git/commits/${parent}`)).tree.sha;
+    const tree: any[] = [];
+    for (const f of files) {
+      if (f.b64 !== undefined) {
+        const blob = await gh("POST", "git/blobs", { content: f.b64, encoding: "base64" });
+        tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
+      } else tree.push({ path: f.path, mode: "100644", type: "blob", content: f.text });
+    }
+    for (const p of deletes) {
+      try { await gh("GET", `contents/${p}?ref=main`); tree.push({ path: p, mode: "100644", type: "blob", sha: null }); } catch { /* not there */ }
+    }
+    const t = await gh("POST", "git/trees", { base_tree: base, tree });
+    const c = await gh("POST", "git/commits", { message, tree: t.sha, parents: [parent] });
+    try { await gh("PATCH", "git/refs/heads/main", { sha: c.sha }); return c.sha; }
+    catch (e: any) { if (attempt || e?.status !== 422) throw e; }
+  }
+}
+const BLOG_CSS = `:root{--bg:#EAF2FF;--ink:#1B2A6B;--soft:#5468A8;--line:#D3E1FB;--blue:#2F5BFF;--hot:#FFD21F}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:500 18px/1.7 Nunito,system-ui,sans-serif}a{color:var(--blue)}h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.15;letter-spacing:-.01em}.top{background:var(--blue);color:#fff;padding:12px max(4vw,16px);display:flex;gap:16px;align-items:center;flex-wrap:wrap}.top a{color:#fff;text-decoration:none;font-weight:800}.top .brand{font:600 22px Fredoka,Nunito,sans-serif;margin-right:auto;display:flex;align-items:center;gap:8px}.top .cta{background:var(--hot);color:var(--ink);padding:8px 16px;border-radius:999px;border-bottom:3px solid #E0A800}main{max-width:760px;margin:0 auto;padding:36px 18px 80px}.card{background:#fff;border:2px solid var(--line);border-radius:24px;padding:clamp(18px,4vw,36px)}.meta{color:var(--soft);font-size:15px;font-weight:700}.cover{width:100%;border-radius:18px;display:block;margin:18px 0 8px}article h1{font-size:clamp(30px,5vw,44px);margin:6px 0 8px}article h2{font-size:26px;margin:34px 0 8px}article h3{font-size:21px}article li{margin:4px 0}.box{background:var(--hot);border-radius:22px;padding:22px 24px;margin-top:34px}.box h2{margin:0 0 6px;font-size:24px}.box a{display:inline-block;margin-top:10px;background:var(--ink);color:#fff;padding:10px 20px;border-radius:999px;text-decoration:none;font-weight:800}.list{display:grid;gap:14px}.item{display:grid;grid-template-columns:160px 1fr;gap:16px;background:#fff;border:2px solid var(--line);border-radius:22px;padding:14px;text-decoration:none;color:inherit}.item:hover{border-color:var(--blue)}.item img{width:100%;aspect-ratio:1200/628;object-fit:cover;border-radius:14px}.item h2{font-size:22px;margin:2px 0 4px}.item p{margin:0;color:var(--soft);font-size:16px}footer{text-align:center;color:var(--soft);font-size:14px;padding:0 16px 40px}@media(max-width:600px){.item{grid-template-columns:1fr}}`;
+function blogShell(title: string, desc: string, canonical: string, image: string, inner: string, ld?: unknown) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${hEsc(title)}</title><meta name="description" content="${hEsc(desc)}"><link rel="canonical" href="${canonical}"><meta property="og:type" content="${ld ? "article" : "website"}"><meta property="og:title" content="${hEsc(title)}"><meta property="og:description" content="${hEsc(desc)}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="${image}"><meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/bolt-logo.svg" type="image/svg+xml"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Nunito:wght@500;700;800&display=swap"><style>${BLOG_CSS}</style>${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>` : ""}</head><body><header class="top"><a class="brand" href="/"><img src="/bolt-logo.svg" alt="" width="30" height="30">ProfitHarbor AI</a><a href="/blog/">Blog</a><a href="/bolt.html">Bolt</a><a class="cta" href="/app/">Start free trial</a></header><main>${inner}</main><footer>&copy; ${new Date().getUTCFullYear()} ProfitHarbor AI · <a href="/privacy-policy.html">Privacy</a> · <a href="/terms-of-service.html">Terms</a></footer></body></html>`;
+}
+const fmtDay = (d: string | Date) => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Phoenix" });
+function blogPostPage(p: any) {
+  const url = `${BLOG_URL}/${p.slug}/`;
+  const img = p.cover_b64 ? `${url}cover.jpg` : "https://profitharborai.com/profitharbor-logo.png";
+  const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: p.title, description: p.description, datePublished: new Date(p.published_at).toISOString(), image: img, mainEntityOfPage: url, author: { "@type": "Organization", name: "ProfitHarbor AI" }, publisher: { "@type": "Organization", name: "ProfitHarbor AI", logo: { "@type": "ImageObject", url: "https://profitharborai.com/profitharbor-logo.png" } } };
+  return blogShell(`${p.title} | ProfitHarbor AI`, p.description, url, img,
+    `<article class="card"><a class="meta" href="/blog/">&larr; All articles</a><h1>${hEsc(p.title)}</h1><div class="meta">${fmtDay(p.published_at)}</div>${p.cover_b64 ? `<img class="cover" src="cover.jpg" alt="${hEsc(p.title)}" width="1200" height="628">` : ""}${p.html}<div class="box"><h2>Let Bolt do your marketing</h2>Paste your website and Bolt writes on-brand posts, ads, emails and blog articles, then posts them for you. Try it free for 7 days.<br><a href="/bolt.html">See how Bolt works</a></div></article>`, ld);
+}
+function blogIndexPage(all: any[]) {
+  const items = all.map((p) => `<a class="item" href="/blog/${p.slug}/">${p.has_cover ? `<img src="/blog/${p.slug}/cover.jpg" alt="" loading="lazy">` : `<img src="/profitharbor-logo.png" alt="" loading="lazy" style="object-fit:contain;background:#fff">`}<div><div class="meta">${fmtDay(p.published_at)}</div><h2>${hEsc(p.title)}</h2><p>${hEsc(p.description)}</p></div></a>`).join("");
+  return blogShell("Marketing tips for small businesses | ProfitHarbor AI blog", "Practical, plain-English marketing tips for small businesses: social media, Google, SEO and AI tools that save time.", `${BLOG_URL}/`, "https://profitharborai.com/profitharbor-logo.png",
+    `<h1 style="font-size:clamp(32px,5vw,48px);margin:0 0 6px">Marketing tips for small businesses</h1><p class="meta" style="margin:0 0 22px">Plain-English ideas to get more customers from social media, Google and AI search.</p><div class="list">${items || "<p>New articles are on the way.</p>"}</div>`);
+}
+function blogSitemap(all: any[]) {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${BLOG_URL}/</loc><lastmod>${new Date().toISOString().slice(0, 10)}</lastmod></url>\n${all.map((p) => `  <url><loc>${BLOG_URL}/${p.slug}/</loc><lastmod>${new Date(p.published_at).toISOString().slice(0, 10)}</lastmod></url>`).join("\n")}\n</urlset>\n`;
+}
+// Publish these slugs (already marked published in the DB) and/or remove others, rebuilding the list and sitemap.
+async function blogSync(publish: any[], remove: string[] = []) {
+  const all = await db`select slug, title, description, published_at, cover_b64 is not null as has_cover from public.bolt_blog_posts where status = 'published' order by published_at desc`;
+  const files: { path: string; text?: string; b64?: string }[] = [];
+  for (const p of publish) {
+    files.push({ path: `blog/${p.slug}/index.html`, text: blogPostPage(p) });
+    if (p.cover_b64) files.push({ path: `blog/${p.slug}/cover.jpg`, b64: p.cover_b64 });
+  }
+  files.push({ path: "blog/index.html", text: blogIndexPage(all) }, { path: "blog/sitemap.xml", text: blogSitemap(all) });
+  const del = remove.flatMap((s) => [`blog/${s}/index.html`, `blog/${s}/cover.jpg`]);
+  const msg = publish.length ? `Blog: publish ${publish.map((p) => p.slug).join(", ")}` : remove.length ? `Blog: remove ${remove.join(", ")}` : "Blog: rebuild list";
+  await ghCommit(msg, files, del);
+}
+async function blogPublishDue() {
+  const due = await db`update public.bolt_blog_posts set status = 'published', published_at = coalesce(publish_at, now())
+                       where status = 'scheduled' and publish_at <= now() returning *`;
+  if (due.length) {
+    try { await blogSync(due); }
+    catch (e) { await db`update public.bolt_blog_posts set status = 'scheduled' where slug in ${db(due.map((d: any) => d.slug))}`; throw e; }
+  }
+  return due.map((d: any) => d.slug);
+}
+
 // ---------- Stripe ----------
 const PRICES: Record<string, { price: string; trial: number }> = {
   starter: { price: "price_1UiL21AQCOww3CbZzMCIp59j", trial: 7 },
@@ -233,6 +314,15 @@ async function findBusinesses(what: string, where: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
+    // Hourly timer: publish scheduled blog articles (called by pg_cron with the shared key)
+    const cronKey = req.headers.get("x-alerts-key");
+    if (cronKey) {
+      const k = await db`select value from public.bolt_config where key = 'alerts_key'`;
+      if (!k[0]?.value || k[0].value !== cronKey) return json({ error: { code: "forbidden", message: "forbidden" } }, 403);
+      const cb = await req.clone().json().catch(() => ({}));
+      if (cb.rebuild) { await blogSync([]); return json({ rebuilt: true }); }
+      return json({ published: await blogPublishDue() });
+    }
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u, error } = await auth.auth.getUser(token);
     if (error || !u?.user) return json({ error: { code: "session_expired", message: "Please sign in again." } }, 401);
@@ -337,6 +427,14 @@ Deno.serve(async (req) => {
         await db`delete from public.bolt_sites where user_id = ${uid} and brand_id = ${brandId}`;
         return json({ ok: true });
       }
+      if (body.kind === "github") {
+        if (!a.is_owner) return json({ error: { code: "forbidden", message: "Only the Bolt owner can post to profitharborai.com." } }, 403);
+        await gh("GET", "");
+        await db`insert into public.bolt_sites(user_id, brand_id, kind, site_url, username, app_password, site_name, updated_at)
+                 values (${uid}, ${brandId}, 'github', ${BLOG_URL}, 'github', '', 'profitharborai.com/blog', now())
+                 on conflict (user_id, brand_id) do update set kind = 'github', site_url = excluded.site_url, username = 'github', app_password = '', site_name = excluded.site_name, updated_at = now()`;
+        return json({ result: { site_url: BLOG_URL, username: "github", site_name: "profitharborai.com/blog" } });
+      }
       const site = { site_url: wpSiteUrl(String(body.url || "")), username: String(body.username || "").trim().slice(0, 120), app_password: String(body.password || "").trim().slice(0, 120) };
       if (!site.username || !site.app_password) return json({ error: { code: "bad_request", message: "Type your WordPress username and the application password." } }, 400);
       const me = await wpCall(site, "users/me?context=edit");
@@ -356,6 +454,26 @@ Deno.serve(async (req) => {
     if (body.action === "site_post") {
       const site = await wpSite(uid, String(body.brandId || ""));
       const status = ["publish", "future", "draft"].includes(body.status) ? body.status : "draft";
+      if (site.kind === "github") {
+        if (!a.is_owner) return json({ error: { code: "forbidden", message: "Only the Bolt owner can post to profitharborai.com." } }, 403);
+        let base = String(body.slug || body.title || "post").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "post";
+        let slug = base;
+        for (let i = 2; (await db`select 1 from public.bolt_blog_posts where slug = ${slug}`).length; i++) slug = `${base}-${i}`;
+        let when: Date | null = null;
+        if (status === "future") {
+          when = new Date(String(body.when || ""));
+          if (isNaN(+when) || +when < Date.now() + 60000) return json({ error: { code: "bad_request", message: "Pick a time in the future." } }, 400);
+        }
+        const st = status === "publish" ? "published" : status === "future" ? "scheduled" : "draft";
+        const rows = await db`insert into public.bolt_blog_posts(slug, user_id, brand_id, title, description, keyword, html, cover_b64, status, publish_at, published_at)
+          values (${slug}, ${uid}, ${site.brand_id}, ${String(body.title || "").slice(0, 200)}, ${String(body.excerpt || "").slice(0, 300)}, ${String(body.keyword || "").slice(0, 120)},
+                  ${String(body.html || "")}, ${body.imageB64 ? String(body.imageB64) : null}, ${st}, ${when}, ${st === "published" ? new Date() : null}) returning *`;
+        if (st === "published") {
+          try { await blogSync(rows); } catch (e) { await db`delete from public.bolt_blog_posts where slug = ${slug}`; throw e; }
+        }
+        const link = `${BLOG_URL}/${slug}/`;
+        return json({ result: { id: slug, link, status: st === "published" ? "publish" : status, date: when ? when.toISOString() : null, edit: link, kind: "github" } });
+      }
       const post: Record<string, unknown> = {
         title: String(body.title || "").slice(0, 200),
         content: String(body.html || ""),
@@ -385,6 +503,12 @@ Deno.serve(async (req) => {
     }
     if (body.action === "site_unpost") {
       const site = await wpSite(uid, String(body.brandId || ""));
+      if (site.kind === "github") {
+        const slug = String(body.postId || "");
+        const r = await db`delete from public.bolt_blog_posts where slug = ${slug} and user_id = ${uid} returning status`;
+        if (r[0]?.status === "published") await blogSync([], [slug]);
+        return json({ ok: true });
+      }
       const id = Number(body.postId);
       if (!(id > 0)) return json({ error: { code: "bad_request", message: "Missing post." } }, 400);
       await wpCall(site, `posts/${id}`, { method: "DELETE" });
