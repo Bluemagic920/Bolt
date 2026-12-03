@@ -29,7 +29,7 @@ async function send(to: string, subject: string, html: string, text: string) {
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: FROM, to: [to], reply_to: REPLY_TO, subject, html, text }),
+    body: JSON.stringify({ from: FROM, to: [to], reply_to: REPLY_TO, subject, html, text, headers: { "List-Unsubscribe": `<mailto:${REPLY_TO}?subject=Unsubscribe%20from%20Bolt%20alerts>` } }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j?.message || `Resend ${r.status}`);
