@@ -84,7 +84,12 @@ Deno.serve(async (req) => {
           status: p.status, image: p.previewUrl || p.mediaUrl || "", video: p.videoUrl || "", client: p.clientStatus || "", note: p.clientNote || "" };
       });
       const logo = typeof b.logo === "string" && b.logo.length < 300000 ? b.logo : "";
-      return json({ result: { brand: { name: b.name || "Your brand", colors: b.colors || {}, logo }, posts } });
+      const agr = (await db`select g.name, g.logo_url, g.logo_b64, g.logo_mime, g.color, g.website from public.bolt_agency g join public.bolt_accounts a on a.user_id = g.user_id
+        where g.user_id = ${s.user_id} and (a.is_owner or a.plan in ('agency', 'dfy')) and g.name <> ''`)[0] || null;
+      const lm = /\/media\/([a-z0-9]{16,40})\.jpg$/.exec(agr?.logo_url || "");
+      if (lm && agr.logo_b64) { try { await db`insert into public.media(id, b64, mime) values (${lm[1]}, ${agr.logo_b64}, ${agr.logo_mime || "image/png"}) on conflict (id) do update set created_at = now()`; } catch (e) { console.error(e); } }
+      const ag = agr ? { name: agr.name, logo_url: agr.logo_url, color: agr.color, website: agr.website } : null;
+      return json({ result: { brand: { name: b.name || "Your brand", colors: b.colors || {}, logo }, agency: ag, posts } });
     }
 
     if (action === "approve" || action === "change") {

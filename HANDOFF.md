@@ -1,4 +1,6 @@
-# Bolt handoff: next three features
+# Bolt handoff
+
+> Update (Dec 3, 2026): the three features below (review posts, a week of posts from each article, agency branding) are now built and live. This file stays as a guide to how Bolt is put together.
 
 You are picking up work on **Bolt by Zeus One**, an AI marketing app for small businesses and the agencies that serve them. Read this whole file before changing anything.
 
