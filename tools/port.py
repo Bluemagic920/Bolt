@@ -106,5 +106,7 @@ rep("route();boot();", "route();BOLT.ready(()=>boot());")
 rep("<script>\n{\nconst PROJECT", shim + "\n<script>\n{\nconst PROJECT")
 rep("<title>Bolt by Zeus One</title>", "<title>Bolt by Zeus One</title>\n<link rel=\"icon\" href=\"../bolt-logo.svg\">")
 
-open('/home/claude/wealthforge-ai/app/index.html', 'w').write(src)
+import os
+os.makedirs('/home/claude/bolt-repo/docs/app', exist_ok=True)
+open('/home/claude/bolt-repo/docs/app/index.html', 'w').write(src)
 print('ok', len(src))
