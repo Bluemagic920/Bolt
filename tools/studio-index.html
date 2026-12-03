@@ -147,7 +147,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:800}
 <header class="top">
   <div class="logo"><svg width="34" height="34" viewBox="0 0 200 200" role="img" aria-label="Bolt logo"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/><path d="M118 8 L74 104 H102 L84 192 L136 92 H108 L130 8 Z" fill="#ffd21f"/></svg><span class="wm">Bolt</span><span class="by">by Zeus One</span></div>
   <select id="brandSel" class="brandsel" aria-label="Brand"></select>
-  <nav><a href="#create" data-v="create">Create</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#results" data-v="results">Results</a><a href="#leads" data-v="leads">Find clients</a><a href="#brands" data-v="brands">Brands</a></nav>
+  <nav><a href="#create" data-v="create">Create</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#results" data-v="results">Results</a><a href="#leads" data-v="leads">Find clients</a><a href="#brands" data-v="brands">Brands</a><a href="#clients" data-v="clients">Clients</a></nav>
 </header>
 <main id="app"><p class="muted">Loading…</p></main>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
@@ -203,7 +203,7 @@ async function boot(){
     let n=0;
     for(const k of Object.keys(cols)){
       let first=true;
-      cols[k].onSnapshot(snap=>{S[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(first){first=false;if(++n===Object.keys(cols).length){S.loaded=true;clearTimeout(t);autoSync()}}imgDirty(k);if(S.loaded)refresh()},e=>{toast('Saved data unavailable ('+e.code+').')});
+      cols[k].onSnapshot(snap=>{S[k]=snap.docs.map(d=>({id:d.id,...d.data()}));if(first){first=false;if(++n===Object.keys(cols).length){S.loaded=true;clearTimeout(t);autoSync();setTimeout(()=>dfyIntake(),600)}}imgDirty(k);if(S.loaded)refresh()},e=>{toast('Saved data unavailable ('+e.code+').')});
     }
   }else{S.loaded=true;S.noSave=true;refresh()}
 }
@@ -574,6 +574,7 @@ function refresh(){
   if(S.onboard||!S.brands.length)return viewOnboard(app);
   if(S.view==='calendar')return viewCal(app);
   if(S.view==='results')return viewResults(app);
+  if(S.view==='clients')return viewClients(app);
   if(S.view==='brands')return viewBrands(app);
   if(S.view==='leads')return viewLeads(app);
   viewCreate(app);
@@ -1384,9 +1385,61 @@ async function viewResults(app){
       try{await BOLT.api({action:'send_report',to,note,report:{...rep,logo:b.logo&&b.logo.length<300000?b.logo:'',color:(b.colors&&b.colors.primary)||''}});await put('brands',{...brand(),clientEmail:to,reportNote:note});$('#modal').classList.remove('open');toast('Report sent to '+to)}catch(x){$('#rmMsg').textContent=x.friendly||x.message||'Could not send.';e.target.disabled=false}}};
 }
 
+
+/* ---------- Done-For-You: owner's client dashboard + client intake form ---------- */
+async function viewClients(app){
+  if(!(isWeb()&&BOLT.me&&(BOLT.me()||{}).owner)){app.innerHTML='<div class="note">This page is for the Bolt owner.</div>';return}
+  app.innerHTML=`<section style="display:grid;gap:14px"><div class="row" style="justify-content:space-between"><div><h1>Done-For-You clients</h1><p class="muted" style="margin:6px 0 0">Bolt plans each client’s next month from the 22nd, emails them the approval link on the 26th, and sends their report on the 1st. You just check the to-do list.</p></div><button class="btn sm" id="clRef">Refresh</button></div><div id="clOut"><div class="note">${mascot('work',48)} Loading your clients…</div></div></section>`;
+  $('#clRef').onclick=()=>viewClients(app);
+  let list;try{list=(await BOLT.dfy({action:'clients'})).clients}catch(e){$('#clOut').innerHTML=`<div class="note">${esc(e.friendly||e.message)}</div>`;return}
+  if(!list.length){$('#clOut').innerHTML=`<div class="note">${mascot('ready',48)} No Done-For-You clients yet. When someone buys the $299 plan, Bolt emails them a welcome note and a short form, and they show up here.</div>`;return}
+  const nm=new Date(list[0].nextMonth+'-02').toLocaleDateString(undefined,{month:'long'});
+  const fmt=d=>d?new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
+  $('#clOut').innerHTML=`<div style="display:grid;gap:14px">${list.map((c,ci)=>{const it=c.intake||{};return `<div class="card" style="display:grid;gap:10px">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin:0">${esc(it.business||c.email)}</h2><span class="small muted">${esc(c.email)}${it.website?' · '+esc(it.website):''}${it.city?' · '+esc(it.city):''}</span></div><button class="btn go" data-act="${esc(c.uid)}">Work in their account</button></div>
+    ${c.todo.length?`<div class="note" style="margin:0;background:#FFF0C7;border-color:#F3D27A"><b>To do</b><ul style="margin:6px 0 0;padding-left:20px">${c.todo.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:`<div class="note" style="margin:0;background:#D8F7EC;border-color:#9fdcc6"><b>All set.</b> Nothing needs you right now.</div>`}
+    ${c.brands.map(b=>`<div class="card" style="padding:10px 12px;display:grid;gap:6px"><div class="row" style="justify-content:space-between"><b>${esc(b.name)}</b><span class="small muted">Next 30 days: ${b.next30} posts · ${b.ready} approved · ${b.drafts} waiting for client${b.changes?` · <span class="warn">${b.changes} changes asked</span>`:''}</span></div>
+      <span class="small muted">${nm}: ${b.plan?(b.plan.done_at?'planned':`planning (${b.plan.info&&b.plan.info.done||0} of ${b.plan.info&&b.plan.info.total||'?'})`):'not planned yet'}${b.plan&&b.plan.link_sent_at?` · approval link sent ${fmt(b.plan.link_sent_at)}`:''}${b.clientLastSeen?` · client last looked ${fmt(b.clientLastSeen)}`:''}${b.reportSent?` · last report sent ${fmt(b.reportSent)}`:''}</span>
+      <div class="row">${b.plan&&b.plan.done_at?'':`<button class="btn sm" data-plan="${esc(c.uid)}|${esc(b.id)}">Plan ${nm} now</button>`}<button class="btn sm" data-link="${esc(c.uid)}|${esc(b.id)}">${b.plan&&b.plan.link_sent_at?'Send approval link again':'Send approval link'}</button><button class="btn sm" data-rep="${esc(c.uid)}|${esc(b.id)}">Send last month’s report</button></div></div>`).join('')}
+    <details><summary class="small">Their form and your notes</summary><div style="display:grid;gap:6px;margin-top:6px" class="small">${c.submitted?[['Goals',it.goals],['Best customers',it.customers],['Promotions and news',it.promos],['Avoid',it.avoid],['Social accounts and logins',it.socials],['Contact for approvals',it.contact],['Phone',it.phone],['Platforms',(it.platforms||[]).join(', ')],['Posts per week',it.perWeek]].filter(x=>x[1]).map(([k,v])=>`<div><b>${k}:</b> ${esc(v)}</div>`).join(''):'<div class="muted">They haven’t filled in the form yet.</div>'}
+      <label>Your private notes<textarea rows="3" data-notes="${esc(c.uid)}">${esc(c.notes||'')}</textarea></label></div></details></div>`}).join('')}</div>
+    <p class="small muted">Tip: before sending an approval link, open their account, go to Brands → Client approval link and tap “Update post pictures” so the client sees each post’s image.</p>`;
+  const run=async(btn,body,ok)=>{btn.disabled=true;const t=btn.textContent;btn.textContent='Working…';try{const r=await BOLT.dfy(body);toast(ok(r),7000);viewClients(app)}catch(e){toast(e.friendly||e.message,8000);btn.disabled=false;btn.textContent=t}};
+  app.querySelectorAll('[data-act]').forEach(x=>x.onclick=async()=>{x.disabled=true;x.textContent='Opening…';try{await BOLT.actAs(x.dataset.act)}catch(e){toast(e.friendly||e.message,8000);x.disabled=false;x.textContent='Work in their account'}});
+  app.querySelectorAll('[data-plan]').forEach(x=>x.onclick=()=>{const [uid,brandId]=x.dataset.plan.split('|');run(x,{action:'plan_now',uid,brandId},r=>r.done?'Next month is fully planned.':`Wrote ${r.info.done} of ${r.info.total} posts. Tap again to keep going, or Bolt finishes on its own.`)});
+  app.querySelectorAll('[data-link]').forEach(x=>x.onclick=()=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to email the client';return}const [uid,brandId]=x.dataset.link.split('|');run(x,{action:'send_link',uid,brandId},r=>`Approval link sent to ${r.to} (${r.n} posts).`)});
+  app.querySelectorAll('[data-rep]').forEach(x=>x.onclick=()=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to email the report';return}const [uid,brandId]=x.dataset.rep.split('|');run(x,{action:'send_report',uid,brandId},r=>`Report sent to ${r.to}.`)});
+  app.querySelectorAll('[data-notes]').forEach(x=>x.onchange=async()=>{try{await BOLT.dfy({action:'save_notes',uid:x.dataset.notes,notes:x.value});toast('Notes saved')}catch(e){toast(e.friendly||e.message)}});
+}
+async function dfyIntake(force){
+  if(!isWeb()||!BOLT.dfy||BOLT.acting()||((BOLT.me()||{}).plan!=='dfy'))return;
+  let r;try{r=await BOLT.dfy({action:'intake_get'})}catch{return}
+  if(r.submitted&&!force)return;const f=r.intake||{};const b=S.brands[0]||{};
+  const sh=$('#sheet');sh.innerHTML=`<div style="display:grid;gap:12px;grid-column:1/-1;max-width:640px">${mascot('yay',56)}<h2 style="margin:0">Welcome! Tell us about your business</h2>
+  <p class="muted" style="margin:0">This takes about 3 minutes. We use it to plan your posts each month. You approve everything before it goes out.</p>
+  <div class="f2"><label>Business name<input id="iqB" value="${esc(f.business||b.name||'')}"></label><label>Website<input id="iqW" value="${esc(f.website||b.url||'')}" placeholder="yourbusiness.com"></label></div>
+  <div class="f2"><label>City or area you serve<input id="iqC" value="${esc(f.city||b.location||'')}"></label><label>Email for approvals and reports<input id="iqE" type="email" value="${esc(f.contact||(BOLT.me()||{}).email||'')}"></label></div>
+  <label>What do you want more of? <span class="muted" style="font-weight:400">(calls, bookings, foot traffic, online orders…)</span><textarea id="iqG" rows="2">${esc(f.goals||'')}</textarea></label>
+  <label>Who are your best customers?<textarea id="iqU" rows="2">${esc(f.customers||'')}</textarea></label>
+  <label>Any promotions, events or news coming up?<textarea id="iqP" rows="2">${esc(f.promos||'')}</textarea></label>
+  <label>Anything we should never say or post?<textarea id="iqA" rows="2">${esc(f.avoid||'')}</textarea></label>
+  <div><b>Where should we post?</b><div class="chips" id="iqPl">${PLATFORMS.map(p=>`<button type="button" class="chip ${(f.platforms||['Instagram','Facebook']).includes(p)?'on':''}" data-p="${p}">${p}</button>`).join('')}</div></div>
+  <label>Posts per week<select id="iqN">${[3,5,7].map(n=>`<option ${n===(+f.perWeek||3)?'selected':''}>${n}</option>`).join('')}</select></label>
+  <label>How can we reach your social accounts? <span class="muted" style="font-weight:400">(for example “I’ll connect Buffer in Settings” or “add hello@… to our Facebook page”). Please don’t type passwords here.</span><textarea id="iqS" rows="2">${esc(f.socials||'')}</textarea></label>
+  <label>Phone <span class="muted" style="font-weight:400">(optional)</span><input id="iqT" value="${esc(f.phone||'')}"></label>
+  <p class="small muted" style="margin:0">Our team signs in to your Bolt account to set things up and plan your posts.</p>
+  <div class="row"><button class="btn go" id="iqGo">Send to our team</button>${r.submitted?'<button class="btn" id="iqX">Close</button>':''}<span class="small" id="iqM" role="status"></span></div></div>`;
+  $('#modal').classList.add('open');
+  sh.querySelectorAll('#iqPl [data-p]').forEach(x=>x.onclick=()=>x.classList.toggle('on'));
+  $('#iqX')&&($('#iqX').onclick=()=>$('#modal').classList.remove('open'));
+  $('#iqGo').onclick=async e=>{const v={business:$('#iqB').value,website:$('#iqW').value,city:$('#iqC').value,contact:$('#iqE').value,goals:$('#iqG').value,customers:$('#iqU').value,promos:$('#iqP').value,avoid:$('#iqA').value,socials:$('#iqS').value,phone:$('#iqT').value,perWeek:+$('#iqN').value,platforms:[...sh.querySelectorAll('#iqPl .on')].map(x=>x.dataset.p)};
+    if(!v.business.trim()||!v.website.trim()){$('#iqM').textContent='Add your business name and website.';return}e.target.disabled=true;$('#iqM').textContent='Sending…';
+    try{await BOLT.dfy({action:'intake_submit',intake:v});$('#modal').classList.remove('open');toast('Thanks! Our team has it and will be in touch soon.',7000)}catch(x){$('#iqM').textContent=x.friendly||x.message;e.target.disabled=false}};
+}
+
 /* ---------- routing ---------- */
 function go(v){if(location.hash!=='#'+v)location.hash=v;else{S.view=v;$('#app').dataset.v='';refresh()}}
-function route(){const h=location.hash.slice(1);S.view=['create','calendar','brands','leads','results'].includes(h)?h:'create';$('#app').dataset.v='';$('#modal').classList.remove('open');refresh()}
+function route(){const h=location.hash.slice(1);S.view=['create','calendar','brands','leads','results','clients'].includes(h)?h:'create';$('#app').dataset.v='';$('#modal').classList.remove('open');refresh()}
 window.addEventListener('hashchange',route);
 $('#brandSel').onchange=e=>{if(e.target.value==='__new'){S.onboard={stage:'start'};e.target.value=brand()?.id||'';$('#app').dataset.v='';refresh();return}S.cur=e.target.value;localSet('cur',S.cur);S.results=null;$('#app').dataset.v='';refresh()};
 route();boot();
