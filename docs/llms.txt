@@ -1,0 +1,27 @@
+# Bolt by Zeus One
+
+> Bolt is an AI marketing app for small businesses and marketing agencies. You paste your website, Bolt learns your brand, then writes and designs social posts, short videos, ads, emails and SEO blog articles and posts them on a schedule after you approve them. Made by ProfitHarbor AI LLC (Arizona, USA).
+
+## What Bolt does
+- Learns a brand from its website: voice, products, colors, logo and photos
+- Social posts with branded images for Facebook, Instagram, LinkedIn, X, TikTok and Google Business, posted through Buffer
+- A month of posts planned in one click, with holidays and local events
+- Short videos with music, voiceover and sound effects
+- Facebook, Instagram and Google ads, email series, and SEO blog articles that can post to WordPress
+- Replies to Google reviews, and turns real reviews into posts
+- SEO and "does AI recommend you?" checks
+- Monthly results reports, client approval links and agency branding
+- Find clients: finds local businesses for agencies and writes outreach emails
+
+## Plans (USD per month, before tax)
+- Starter: $29, one business, 7-day free trial
+- Agency: $79, up to 10 brands, Find clients, agency branding, 7-day free trial
+- Done-For-You: $299, the ProfitHarbor team runs Bolt for you
+- Monthly, cancel anytime
+
+## Links
+- Bolt home and pricing: https://bolt.profitharborai.com/
+- Bolt app: https://bolt.profitharborai.com/app/
+- Company: https://profitharborai.com/
+- Blog: https://profitharborai.com/blog/
+- Support: support@profitharborai.com
