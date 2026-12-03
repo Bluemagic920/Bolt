@@ -183,12 +183,13 @@ const ICON={
   email:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
   blog:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
   seo:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  testimonial:'<path d="M4 5h16v11H9l-5 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/>',
   review:'<path d="M12 3l2.8 5.9 6.2.7-4.6 4.4 1.2 6.3L12 17.2l-5.6 3.1 1.2-6.3L3 9.6l6.2-.7z"/>',
   month:'<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>'
 };
-const ICON_TINT={social:['var(--sun)','var(--sunink)'],ads:['var(--pink)','var(--pinkink)'],email:['var(--mint)','var(--mintink)'],blog:['var(--grape)','var(--grapeink)'],seo:['var(--sky)','var(--blue)'],review:['var(--coral)','var(--coralink)'],month:['var(--mint)','var(--mintink)']};
+const ICON_TINT={social:['var(--sun)','var(--sunink)'],ads:['var(--pink)','var(--pinkink)'],email:['var(--mint)','var(--mintink)'],blog:['var(--grape)','var(--grapeink)'],seo:['var(--sky)','var(--blue)'],review:['var(--coral)','var(--coralink)'],testimonial:['var(--sun)','var(--sunink)'],month:['var(--mint)','var(--mintink)']};
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]||ICON.social}</svg>`;
-const TOOLS={social:['Social posts','Posts with images, ready to share'],ads:['Ads','Facebook & Instagram ads with images'],google:['Google ads','Search ad headlines & text'],email:['Emails','A short email series'],blog:['Blog article','An SEO article for your site'],seo:['SEO check','Score a website and get easy fixes'],review:['Reply to a review','Answer a Google review the right way'],month:['Plan my month','30 days of posts on a calendar']};
+const TOOLS={social:['Social posts','Posts with images, ready to share'],ads:['Ads','Facebook & Instagram ads with images'],google:['Google ads','Search ad headlines & text'],email:['Emails','A short email series'],blog:['Blog article','An SEO article for your site'],seo:['SEO check','Score a website and get easy fixes'],review:['Reply to a review','Answer a Google review the right way'],testimonial:['Review posts','Turn real customer reviews into posts'],month:['Plan my month','30 days of posts on a calendar']};
 
 /* ---------- data ---------- */
 async function boot(){
@@ -443,7 +444,7 @@ async function generateImage(b,g,caption,size,onStep){
 
 /* ---------- creatives ---------- */
 const SIZES={square:[1080,1080,'Square'],portrait:[1080,1350,'Portrait'],story:[1080,1920,'Story'],wide:[1200,628,'Wide']};
-const TEMPLATES=['showcase','photo','split','statement','tips','question','asis'];
+const TEMPLATES=['showcase','photo','split','statement','tips','question','asis','review'];
 const loadedFonts=new Set();
 function loadFont(f){if(!fontOk(f)||loadedFonts.has(f))return;loadedFonts.add(f);const fam=f.replace(/ /g,'+');for(const q of ['',':wght@700',':wght@800']){const l=document.createElement('link');l.rel='stylesheet';l.href=`https://fonts.googleapis.com/css2?family=${fam}${q}&display=swap`;document.head.appendChild(l)}}
 async function fontsReady(...fs){for(const f of fs)loadFont(f);await Promise.race([Promise.all(fs.flatMap(f=>[document.fonts.load(`800 40px "${f}"`),document.fonts.load(`700 40px "${f}"`),document.fonts.load(`400 40px "${f}"`)])).catch(()=>{}),sleep(2500)])}
@@ -470,6 +471,16 @@ async function paint(cv,b,g,size='square'){
   const photo=await getImg(g.imageId);let t=g.template;if((t==='photo'||t==='split')&&!photo)t='statement';if(t==='asis'&&!photo)t='showcase';if(!TEMPLATES.includes(t))t=photo?'photo':'statement';
   const head=g.headline||b.name,sub=g.sub||'',cta=g.cta||'';const mh=Math.round(64*u);
   if(t==='asis'){cover(c,photo,0,0,W,H);return}
+  if(t==='review'){
+    c.fillStyle=C.paper;c.fillRect(0,0,W,H);c.fillStyle=C.primary;c.fillRect(0,0,W,Math.round(18*u));
+    c.font=`800 ${Math.round(H*.42)}px "${hf}", serif`;c.fillStyle=rgba(C.accent,.22);c.textAlign='right';c.fillText('\u201D',W-pad*.4,-H*.04);c.textAlign='left';
+    const n=Math.max(1,Math.min(5,+g.stars||5)),ss=Math.round(56*u);c.font=`700 ${ss}px sans-serif`;c.fillStyle='#F5B301';c.fillText('\u2605'.repeat(n),pad,pad+Math.round(40*u));
+    const mw=W-pad*2,q='\u201C'+String(head).replace(/^["\u201C\u201D]+|["\u201C\u201D]+$/g,'')+'\u201D';
+    const top=pad+ss+Math.round(70*u),avail=H-top-pad-mh-Math.round(150*u);const qf=fit(c,q,hf,700,mw,avail,(wide?64:84)*u,30*u,1.18);
+    let y=top+Math.max(0,(avail-hOf(qf))/2);y=draw(c,qf,pad,y,C.ink);
+    if(sub){c.font=`700 ${Math.round(38*u)}px "${bf}", sans-serif`;c.fillStyle=rgba(C.ink,.7);c.fillText(sub,pad,y+Math.round(30*u))}
+    await mark(c,b,pad,H-pad-mh,mh,C.ink);if(cta){const ps=30*u;c.font=`700 ${ps}px "${bf}", sans-serif`;pill(c,cta,W-pad-c.measureText(cta).width-ps*1.6,H-pad-mh*.9,C.primary,on(C,C.primary),bf,ps)}
+    return}
   if(t==='showcase'){
     const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#0b0b0d');bg.addColorStop(1,'#18140e');c.fillStyle=bg;c.fillRect(0,0,W,H);
     let sd=7;for(const ch of String(head))sd=(sd*31+ch.charCodeAt(0))>>>0;const rnd=()=>((sd=(sd*1664525+1013904223)>>>0)/4294967296);
@@ -623,6 +634,15 @@ function renderPanel(){
   <div class="row"><button class="btn go" id="goBtn">Write my reply</button><span id="status" class="muted" role="status"></span></div><div id="rvOut"></div>`;
     $('#rvText').oninput=e=>S.rvText=e.target.value;$('#rvStars').onchange=e=>S.rvStars=+e.target.value;$('#rvName').oninput=e=>S.rvName=e.target.value;
     $('#goBtn').onclick=()=>reviewReply(b);if(S.rvOut)showReview();return}
+  if(tool==='testimonial'){const b=brand();const saved=(b.reviews||[]);p.innerHTML=`<p class="small muted" style="margin:0">Paste real reviews from happy customers. Bolt turns each one into a “What our customers say” post in ${esc(b.name)}’s colors. Copy them from your <a href="https://business.google.com/reviews" target="_blank" rel="noopener">Google Business Profile</a>, Facebook or Yelp.</p>
+  <label>Reviews <span class="muted" style="font-weight:400">(put a blank line between reviews; add the customer’s first name on its own line after each one, like “– Maria”)</span><textarea id="tmText" rows="8" placeholder="Best haircut I’ve had in years. Friendly and on time.&#10;– Maria&#10;&#10;They fixed our AC the same day!&#10;– James">${esc(S.tmText||'')}</textarea></label>
+  ${saved.length?`<details><summary class="small">Use reviews you pasted before (${saved.length})</summary><div style="display:grid;gap:6px;margin-top:6px">${saved.slice(0,30).map((x,i)=>`<label class="small" style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="checkbox" data-rv="${i}" style="width:auto;margin-top:4px"> <span>“${esc(x.text.slice(0,140))}${x.text.length>140?'…':''}” ${x.name?'– '+esc(x.name):''}${x.used?' <span class="muted">(used)</span>':''}</span></label>`).join('')}</div></details>`:''}
+  <label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="tmOk" style="width:auto;margin-top:4px"> <span>These are real reviews from real customers. Bolt keeps their words and never makes reviews up.</span></label>
+  <div><b>Where will you post?</b>${chipsHTML(PLATFORMS,S.platforms,'pf')}</div>
+  <div class="row"><button class="btn go" id="goBtn">Make review posts</button><button class="btn" id="stopBtn" hidden>Stop</button><span id="status" class="muted" role="status"></span></div>`;
+    $('#tmText').oninput=e=>S.tmText=e.target.value;
+    p.querySelectorAll('[data-pf]').forEach(x=>x.onclick=()=>{const v=x.dataset.pf;S.platforms=S.platforms.includes(v)?S.platforms.filter(y=>y!==v):[...S.platforms,v];if(!S.platforms.length)S.platforms=[v];renderPanel()});
+    $('#goBtn').onclick=()=>reviewPosts(b,[...p.querySelectorAll('[data-rv]:checked')].map(x=>saved[+x.dataset.rv]));if(S.busy){$('#goBtn').disabled=true;$('#status').textContent=S.busyText||''}return}
   if(tool==='seo'){const b=brand();p.innerHTML=`<label>Website to check<input id="seoUrl" value="${esc(S.seoUrl||b.url)}" placeholder="yourbusiness.com"></label><p class="small muted" style="margin:0">Checks the page the way Google and AI search tools see it, then gives you a score and easy fixes.</p><div class="row"><button class="btn go" id="goBtn">Check this site</button><span id="status" class="muted" role="status"></span></div>`;
     $('#seoUrl').oninput=e=>S.seoUrl=e.target.value;$('#goBtn').onclick=()=>runSEO($('#seoUrl').value.trim());if(S.busy){$('#goBtn').disabled=true;$('#status').textContent=S.busyText||''}return}
   const countOpts={social:[3,6,9],ads:[3,5],google:[1,2],email:[3,5,7],blog:[1,4]}[tool]||[3];if(!countOpts.includes(S.count))S.count=countOpts[0];
@@ -782,6 +802,27 @@ async function openSendSeries(b,d){
     try{const r=await BOLT.api({action:'series_start',...v});await remember(v);S.list=null;$('#modal').classList.remove('open');toast(`Started. Email 1 goes to ${r.members} people within the hour.`,7000)}catch(x){$('#ssMsg').textContent=x.friendly||x.message;e.target.disabled=false;delete e.target.dataset.sure;e.target.textContent='Start sending'}};
 }
 
+
+/* ---------- agency branding (white label) ---------- */
+const canBrand=()=>isWeb()&&['agency','dfy','owner'].includes(((BOLT.me&&BOLT.me())||{}).plan);
+async function agencyLoad(force){if(!canBrand())return null;if(S.agency!==undefined&&!force)return S.agency;try{S.agency=await BOLT.api({action:'agency_get'})}catch{S.agency=null}return S.agency}
+function renderAgency(){
+  const box=$('#agBox');if(!box)return;
+  if(!canBrand()){box.innerHTML='<p class="small muted" style="margin:0">On the Agency plan, your clients see your agency’s name and logo on approval pages and reports instead of Bolt’s.</p>';return}
+  if(S.agency===undefined){box.innerHTML='<p class="small muted" style="margin:0">Loading…</p>';agencyLoad().then(renderAgency);return}
+  const g=S.agency||{};
+  box.innerHTML=`<p class="small" style="margin:0">Your clients see this on their approval page and monthly reports, in place of Bolt.</p>
+  <div class="f2"><label>Agency name<input id="agName" value="${esc(g.name||'')}" placeholder="Bright Path Marketing"></label><label>Website <span class="muted" style="font-weight:400">(optional)</span><input id="agSite" value="${esc(g.website||'')}" placeholder="brightpath.com"></label></div>
+  <div class="f2"><label>Main color<input id="agColor" type="color" value="${esc(g.color||'#2F5BFF')}" style="height:46px;padding:4px"></label><label>Client replies go to<input id="agReply" type="email" value="${esc(g.reply_to||'')}" placeholder="hello@brightpath.com"></label></div>
+  <div class="row" style="align-items:center">${g.logo_url?`<img src="${esc(g.logo_url)}" alt="Your logo" style="height:44px;max-width:160px;object-fit:contain;background:#fff;border-radius:10px;padding:4px">`:''}<label class="small">Logo (PNG or JPG) <input type="file" id="agLogo" accept="image/png,image/jpeg"></label></div>
+  <div class="row"><button class="btn go" id="agSave">Save my branding</button>${g.name?'<button class="btn" id="agOff">Use Bolt’s branding instead</button>':''}<span class="small muted" id="agMsg" role="status"></span></div>`;
+  const save=async(extra={})=>{const v={name:$('#agName').value.trim(),website:$('#agSite').value.trim(),color:$('#agColor').value,reply_to:$('#agReply').value.trim(),keep_logo:true,...extra};S.agency=await BOLT.api({action:'agency_set',...v});renderAgency();toast('Branding saved')};
+  $('#agSave').onclick=async e=>{e.target.disabled=true;$('#agMsg').textContent='Saving…';
+    try{let extra={};const f=$('#agLogo').files[0];if(f){const g2=await shrink(f,400,true);extra={logo_b64:String(g2.data).split(',')[1],logo_mime:'image/png',keep_logo:false}}
+      if(!$('#agName').value.trim())throw {friendly:'Add your agency name.'};await save(extra)}catch(x){$('#agMsg').textContent=x.friendly||x.message||'Could not save.';e.target.disabled=false}};
+  $('#agOff')&&($('#agOff').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again to switch to Bolt’s branding';return}try{S.agency=await BOLT.api({action:'agency_set',name:'',logo_url:'',color:'',reply_to:'',website:''});renderAgency();toast('Switched back to Bolt’s branding')}catch(x){toast(x.friendly||x.message)}});
+}
+
 /* ---------- client approval link ---------- */
 async function review(body){const {data,error}=await BOLT.sb.functions.invoke('bolt-review',{body});if(error){let m=error.message;try{const j=await error.context.json();m=j.error?.message||m}catch{}throw {friendly:m}}if(data&&data.error)throw {friendly:data.error.message||'Something went wrong.'};return data.result}
 async function sharePreviews(b,force){
@@ -871,6 +912,48 @@ function wpBox(el,b,a,i,n){
   el.querySelectorAll('[data-wpgo]').forEach(x=>x.onclick=()=>run(x.dataset.wpgo,x));
 }
 async function wpSave(b,a){a.savedId=a.savedId||rid();try{await put('saved',{id:a.savedId,brandId:b.id,tool:'blog',title:a.title,data:a,createdAt:a.savedAt||(a.savedAt=Date.now())})}catch{}}
+
+/* ---------- review posts (real reviews only) ---------- */
+function parseReviews(t){return String(t||'').split(/\n\s*\n/).map(block=>{const lines=block.split('\n').map(l=>l.trim()).filter(Boolean);if(!lines.length)return null;let name='';const last=lines[lines.length-1];
+  if(lines.length>1&&/^[-–—~]\s*\S/.test(last)){name=last.replace(/^[-–—~]\s*/,'').slice(0,40);lines.pop()}
+  const st=(lines.join(' ').match(/★/g)||[]).length;const text=lines.join(' ').replace(/★+/g,'').trim();return text.length>=8?{text:text.slice(0,600),name,stars:st||5}:null}).filter(Boolean)}
+async function reviewPosts(b,picked){
+  if(!$('#tmOk').checked)return toast('Tick the box to confirm these are real reviews.');
+  const fresh=parseReviews($('#tmText').value);const list=[...fresh,...picked].slice(0,9);if(!list.length)return toast('Paste at least one review.');
+  setBusy(true,`Making ${list.length} review post${list.length>1?'s':''}…`);
+  try{
+    const pr=`${brief(b)}\n\nTASK: Turn each REAL customer review below into one social post. Platforms to use, in rotation: ${S.platforms.join(', ')}.\nRULES: Never change the meaning of a review, never add claims, details, numbers or names that are not in it, and never invent a review. The quote must be the customer's own words: either the whole review or one continuous excerpt of it (you may cut words only at the start or end), at most 28 words. The caption thanks the customer by first name if given, in the brand's voice, and invites others to visit or book. Platform rules: ${S.platforms.map(p=>p+': '+NORMS[p]).join(' ')}\nREVIEWS:\n${list.map((x,i)=>`${i+1}. "${x.text}"${x.name?' – '+x.name:''}`).join('\n')}\nReply with only a JSON array, one item per review in the same order: {"n":1,"quote":"","platform":"","hook":"","caption":"","hashtags":["#tag"],"cta":"2-4 words"}`;
+    const res=await ask(pr,{cache:false});const arr2=Array.isArray(res)?res:[];
+    const norm=x=>String(x).toLowerCase().replace(/[^a-z0-9 ]+/g,'').replace(/\s+/g,' ').trim();
+    const out=list.map((rv,i)=>{const x=arr2.find(y=>+y.n===i+1)||arr2[i]||{};let q=String(x.quote||'').replace(/^["“”\s]+|["“”\s]+$/g,'').replace(/^(…|\.\.\.)\s*|\s*(…|\.\.\.)$/g,'');
+      if(!q||!norm(rv.text).includes(norm(q)))q=rv.text.split(/\s+/).slice(0,28).join(' ')+(rv.text.split(/\s+/).length>28?'…':'');
+      return {platform:x.platform||S.platforms[i%S.platforms.length],hook:x.hook||'',caption:x.caption||`Thank you${rv.name?', '+rv.name:''}! “${q}”`,hashtags:Array.isArray(x.hashtags)?x.hashtags:[],
+        graphic:{template:'review',imageId:'',headline:q,sub:rv.name?`– ${rv.name}, verified customer`:'– A happy customer',cta:x.cta||'',stars:rv.stars}}});
+    const keep=[...(b.reviews||[])];for(const rv of fresh)if(!keep.some(k=>k.text===rv.text))keep.unshift({...rv,used:true,at:Date.now()});for(const rv of picked){const k=keep.find(z=>z.text===rv.text);if(k)k.used=true}
+    await put('brands',{...brand(),reviews:keep.slice(0,100)});S.tmText='';
+    S.results={tool:'social',data:out,brandId:b.id};setBusy(false);renderPanel();renderResults();$('#out')?.scrollIntoView({behavior:'smooth'});
+  }catch(e){setBusy(false);toast(sampleMsg(e),7000)}
+}
+
+/* ---------- one article becomes a week of posts ---------- */
+async function weekFromArticle(b,a,btn){
+  if(!a||!a.body)return toast('Open the article first.');btn.disabled=true;const old=btn.textContent;btn.textContent='Writing a week of posts… about a minute';
+  const plats=(()=>{const chosen=PLATFORMS.filter(p=>b.channels&&b.channels[p]&&b.channels[p]!=='none');return chosen.length?chosen:S.platforms})();
+  const vplat=['TikTok','Instagram','Facebook'].find(p=>plats.includes(p))||'Instagram';
+  const link=(a.wp&&a.wp.link)||(/^https?:/.test(b.url||'')?b.url:(b.url?'https://'+b.url:''));
+  try{
+    const pr=`${brief(b)}\n\nARTICLE TITLE: ${a.title}\nARTICLE LINK: ${link||'(no link yet; say "link in bio" or "on our website")'}\nARTICLE:\n${String(a.body).slice(0,6000)}\n\nTASK: Turn this article into a week of marketing.\n1) 5 social posts, each a different angle: the single most useful tip; a myth vs fact; a question to the audience; a quick list; and "read the full article" with the link. Rotate through these platforms: ${plats.join(', ')}. Platform rules: ${plats.map(p=>p+': '+NORMS[p]).join(' ')}\n2) 1 short-video post for ${vplat}: a caption for a 12-second Reel/TikTok built on the article's best point.\n3) 1 email to the customer list that shares the article: subject max 50 characters, preview max 90 characters, body 80-150 words of plain text ending with the link.\nOnly use facts that are in the article or the brief.\nReply with only JSON: {"posts":[{"platform":"","hook":"","caption":"","hashtags":["#tag"],${GRAPHIC}}],"video":{"hook":"","caption":"","hashtags":["#tag"],${GRAPHIC}},"email":{"subject":"","preview":"","body":""}}`;
+    const res=await ask(pr,{cache:false});const posts=(Array.isArray(res&&res.posts)?res.posts:[]).slice(0,5);if(!posts.length)throw {message:'The posts came back empty. Try again.'};
+    const all=[...posts.slice(0,3),...(res.video&&res.video.caption?[{...res.video,platform:vplat,kind:'video'}]:[]),...posts.slice(3)];
+    const from=a.slug||a.title;let made=0;
+    for(let i=0;i<all.length;i++){const x=all[i];const d=new Date();d.setDate(d.getDate()+1+i);
+      await put('posts',{id:rid(),brandId:b.id,date:ymd(d),time:'10:00',platform:x.platform||plats[i%plats.length],hook:(x.kind==='video'?'🎬 Video: ':'')+(x.hook||''),caption:x.caption||'',hashtags:arr(x.hashtags),graphic:gFix(x.graphic,b),kind:x.kind||'',fromArticle:from,status:b.mode==='auto'&&x.kind!=='video'?'approved':'draft',createdAt:Date.now()});made++}
+    if(res.email&&res.email.subject)await put('saved',{id:rid(),brandId:b.id,tool:'email',title:'Email: '+a.title,data:{name:'Article: '+a.title,emails:[{sendDay:0,subject:String(res.email.subject),preview:String(res.email.preview||''),body:String(res.email.body||'')}]},createdAt:Date.now()});
+    btn.textContent=`Added ${made} posts ✓`;
+    toast(`Added ${made} posts to the next ${made} days${res.email&&res.email.subject?' and saved an email to send to your list':''}. Open the 🎬 video post in Calendar and tap Make a video.`,9000);
+    if(b.mode==='auto')syncBuffer(false);
+  }catch(e){btn.disabled=false;btn.textContent=old;toast(e.message||sampleMsg(e),7000)}
+}
 async function reviewReply(b){
   const txt=(S.rvText||'').trim(),stars=S.rvStars||5,name=(S.rvName||'').trim();if(!txt)return toast('Paste the review first.');
   const btn=$('#goBtn');btn.disabled=true;$('#status').textContent='Writing your reply…';
@@ -956,9 +1039,10 @@ function renderResults(){
   let html='';let copyAll='';
   if(r.tool==='google'){html=list.map((a,i)=>`<div class="card" style="display:grid;gap:10px"><h3>Ad ${i+1}${a.theme?' · '+esc(a.theme):''}</h3><div><b>Headlines</b>${(a.headlines||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>30?'warn':'muted'}">${h.length}/30</span></div>`).join('')}</div><div><b>Descriptions</b>${(a.descriptions||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>90?'warn':'muted'}">${h.length}/90</span></div>`).join('')}</div></div>`).join('');copyAll=list.map(a=>'HEADLINES\n'+(a.headlines||[]).join('\n')+'\n\nDESCRIPTIONS\n'+(a.descriptions||[]).join('\n')).join('\n\n---\n\n')}
   if(r.tool==='email'){const em=(d&&d.emails)||[];html=`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(d.name||'Email series')}</h3><button class="btn go sm" id="sendList">Send to my email list</button></div>`+em.map((m,i)=>`<div class="card" style="display:grid;gap:6px"><span class="plat">Email ${i+1} · send on day ${esc(m.sendDay)}</span><b>${esc(m.subject)}</b><span class="small muted">${esc(m.preview)}</span><div class="long">${esc(m.body)}</div><div><button class="btn sm" data-copy="${i}">Copy this email</button></div></div>`).join('');copyAll=em.map(m=>`Subject: ${m.subject}\nPreview: ${m.preview}\n\n${m.body}`).join('\n\n---\n\n')}
-  if(r.tool==='blog'){const arts=d.articles||[d];html=arts.map((a,i)=>{const m=a.metaDescription||'';return `<div class="card" style="display:grid;gap:10px">${arts.length>1?`<span class="plat">Article ${i+1} of ${arts.length}</span>`:''}<h2>${esc(a.title)}</h2><div class="small"><b>Google description</b> <span class="${m.length>155?'warn':'muted'}">${m.length}/155</span><br>${esc(m)}</div><div class="small"><b>Page address:</b> /${esc(a.slug)} · <b>Main keyword:</b> ${esc(a.primaryKeyword)}</div><details${arts.length>1?'':' open'}><summary>Read the article</summary><div class="long">${esc(a.body)}</div></details><div data-wp="${i}"></div></div>`}).join('');copyAll=arts.map(a=>`# ${a.title}\n\n${a.body}`).join('\n\n---\n\n')}
+  if(r.tool==='blog'){const arts=d.articles||[d];html=arts.map((a,i)=>{const m=a.metaDescription||'';return `<div class="card" style="display:grid;gap:10px">${arts.length>1?`<span class="plat">Article ${i+1} of ${arts.length}</span>`:''}<h2>${esc(a.title)}</h2><div class="small"><b>Google description</b> <span class="${m.length>155?'warn':'muted'}">${m.length}/155</span><br>${esc(m)}</div><div class="small"><b>Page address:</b> /${esc(a.slug)} · <b>Main keyword:</b> ${esc(a.primaryKeyword)}</div><details${arts.length>1?'':' open'}><summary>Read the article</summary><div class="long">${esc(a.body)}</div></details><div class="row"><button class="btn sm" data-week="${i}">Make a week of posts from this</button><span class="small muted">5 posts, 1 video post and 1 email</span></div><div data-wp="${i}"></div></div>`}).join('');copyAll=arts.map(a=>`# ${a.title}\n\n${a.body}`).join('\n\n---\n\n')}
   out.innerHTML=`<div class="row" style="justify-content:space-between;margin:8px 0 12px"><h2>Ready</h2><div class="row"><button class="btn" id="copyAll">Copy all</button><button class="btn" id="saveIt">Save</button></div></div><div style="display:grid;gap:14px">${html}</div>`;
   $('#copyAll').onclick=()=>copy(copyAll);
+  if(r.tool==='blog'){const arts0=d.articles||[d];out.querySelectorAll('[data-week]').forEach(x=>x.onclick=()=>weekFromArticle(b,arts0[+x.dataset.week],x));}
   if(r.tool==='blog'){const arts=d.articles||[d];arts.forEach((a,i)=>wpBox(out.querySelector(`[data-wp="${i}"]`),b,a,i,arts.length));
     if(arts.length>1&&isWeb()){const all=document.createElement('button');all.className='btn go';all.textContent=`Schedule all ${arts.length} (one a week)`;$('#copyAll').parentNode.prepend(all);
       all.onclick=async()=>{await sitesLoad();if(!siteFor(b))return toast('Connect your website first (Brands → Your website).',6000);all.disabled=true;let ok=0;
@@ -1029,7 +1113,7 @@ function openPost(p,onDesign){
   <div class="row">${saved?(p.status==='scheduled'?'<button class="btn go" id="resBtn">Update in Buffer</button><button class="btn" id="unBtn">Pull it back</button>':`<button class="btn go" id="apBtn">${p.status==='approved'?'Save':'Approve'}</button>${p.status==='approved'?'<button class="btn" id="unBtn">Hold it</button>':''}`):'<button class="btn go" id="useBtn">Use this design</button>'}<button class="btn" id="cpBtn">Copy caption</button>${saved?'<button class="btn" id="rmBtn">Delete</button>':''}</div></div>`;
   $('#modal').classList.add('open');const cv=$('#pv');const redraw=()=>paint(cv,b,g,size);redraw();
   sheet.querySelectorAll('[data-sz]').forEach(x=>x.onclick=()=>{size=x.dataset.sz;sheet.querySelectorAll('[data-sz]').forEach(y=>y.classList.toggle('on',y===x));redraw()});
-  $('#tplBtn').onclick=()=>{const opts=TEMPLATES.filter(t=>g.imageId||!['photo','split','asis'].includes(t));g.template=opts[(opts.indexOf(g.template)+1)%opts.length];redraw()};
+  $('#tplBtn').onclick=()=>{const opts=TEMPLATES.filter(t=>(g.imageId||!['photo','split','asis'].includes(t))&&(t!=='review'||g.stars));g.template=opts[(opts.indexOf(g.template)+1)%opts.length];redraw()};
   $('#phBtn')&&($('#phBtn').onclick=()=>{const ids=imgs.map(i=>i.id);g.imageId=ids[(ids.indexOf(g.imageId)+1)%ids.length];const im=imgs.find(i=>i.id===g.imageId);if(im&&im.kind==='post')g.template='asis';else if(!['photo','split','showcase'].includes(g.template))g.template='showcase';redraw()});
   let tm;for(const [id,k] of [['gh','headline'],['gs','sub'],['gc','cta']])$('#'+id).oninput=e=>{g[k]=e.target.value;clearTimeout(tm);tm=setTimeout(redraw,250)};
   $('#dlBtn').onclick=()=>download(cv,slug(b.name)+'-'+(p.date||'post')+'-'+size+'.png');
@@ -1069,6 +1153,7 @@ function viewBrands(app){
   <details ${S.openChan?'open':''}><summary>Social accounts (Buffer)</summary><div id="chanBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openSite?'open':''}><summary>Your website (blog posts)</summary><div id="siteBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openList?'open':''}><summary>Email list</summary><div id="listBox" style="display:grid;gap:10px"></div></details>
+  <details><summary>Your agency branding</summary><div id="agBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openShare?'open':''}><summary>Client approval link</summary><div id="shareBox" style="display:grid;gap:10px"></div></details>
   <details><summary>Logo and photos (${imgs.length})</summary><div style="display:grid;gap:10px"><div class="row">${b.logo?`<img alt="Logo" src="${esc(b.logo)}" style="height:56px;background:#fff;border-radius:10px;padding:6px">`:'<span class="muted">No logo yet</span>'}<label class="btn sm" style="display:inline-flex;align-items:center">Upload logo<input type="file" accept="image/*" id="logoIn" hidden></label></div>
   <div class="thumbs">${imgs.map(i=>`<span style="position:relative"><img alt="" src="${esc(i.data)}"><button class="btn sm" data-rmimg="${esc(i.id)}" style="position:absolute;right:2px;top:2px;min-height:28px;padding:2px 8px">×</button></span>`).join('')}</div>
@@ -1086,7 +1171,7 @@ function viewBrands(app){
     <div class="row"><button class="btn go" id="saveB">Save changes</button><span id="bs" class="small muted"></span></div></div></details>
   <details><summary>Move my work to the website</summary><p class="small muted">Copies all brands, posts, photos and leads to your account at bolt.profitharborai.com/app. Your work here stays as it is.</p><button class="btn" id="toWeb">Copy everything to the website</button> <span id="toWebNote" class="small muted"></span></details>
   <details><summary>Remove this brand</summary><p class="small muted">Deletes the brand, its photos and its planned posts.</p><button class="btn" id="delB">Delete ${esc(b.name)}</button></details></div></section>`;
-  renderChannels(b);renderSite(b);renderShare(b);renderList(b);
+  renderChannels(b);renderSite(b);renderShare(b);renderList(b);renderAgency();
   $('#toWeb').onclick=()=>copyToWeb($('#toWeb'),$('#toWebNote'));
   app.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{S.cur=x.dataset.b;localSet('cur',S.cur);refresh()});
   $('#addB').onclick=()=>{S.onboard={stage:'start'};refresh()};
@@ -1273,7 +1358,7 @@ async function viewResults(app){
   const out=$('#resOut');
   if(!isWeb()){out.innerHTML='<div class="note">Results and reports work in Bolt at bolt.profitharborai.com/app.</div>';return}
   let list;try{list=(S.res&&S.res.k===S.rk+b.id)?S.res.list:await fetchSent(b,R.s,R.e);S.res={k:S.rk+b.id,list}}catch(e){out.innerHTML=`<div class="note">${esc(e.friendly||bufMsg(e)||e.message)}</div>`;return}
-  const t=sumUp(list);const top=[...list].sort((a,c)=>c.eng-a.eng).slice(0,3);
+  await agencyLoad();const t=sumUp(list);const top=[...list].sort((a,c)=>c.eng-a.eng).slice(0,3);
   const blogs=S.saved.filter(s=>s.brandId===b.id&&s.tool==='blog').flatMap(s=>(s.data.articles||[s.data]).filter(a=>a.wp)).filter(a=>{const d=new Date(a.wp.date||a.savedAt||0);return d>=R.s&&d<=R.e}).length;
   const next=S.posts.filter(p=>p.brandId===b.id&&p.date>=ymd(new Date())&&p.status!=='draft').length;
   // learn from the last 90 days so there is enough to go on
@@ -1284,7 +1369,7 @@ async function viewResults(app){
     top:top.map(p=>({platform:p.plat,date:p.when.toLocaleDateString(undefined,{month:'short',day:'numeric'}),text:String(p.text||'').slice(0,160),stats:Object.keys(MET).filter(k=>p.m[k]).slice(0,3).map(k=>`${Math.round(p.m[k])} ${MET[k].toLowerCase()}`).join(', '),image:(p.assets||[]).map(a=>a.thumbnail||a.source).find(u=>/^https:/.test(u||''))||'',link:p.externalLink||''}))};
   S.report=rep;
   out.innerHTML=`<div class="card report" id="report" style="display:grid;gap:16px">
-   <div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">${esc(b.name)} marketing report</h2><p class="muted" style="margin:2px 0 0">${esc(R.label)}</p></div>${b.logo?`<img src="${esc(b.logo)}" alt="" style="height:48px;max-width:140px;object-fit:contain">`:''}</div>
+   <div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">${esc(b.name)} marketing report</h2><p class="muted" style="margin:2px 0 0">${esc(R.label)}${S.agency&&S.agency.name?` · Prepared by ${esc(S.agency.name)}`:''}</p></div>${S.agency&&S.agency.logo_url?`<img src="${esc(S.agency.logo_url)}" alt="${esc(S.agency.name)}" style="height:48px;max-width:160px;object-fit:contain">`:b.logo?`<img src="${esc(b.logo)}" alt="" style="height:48px;max-width:140px;object-fit:contain">`:''}</div>
    ${t.posts?`<div class="kpis">${Object.entries(rep.totals).map(([k,v])=>`<div class="kpi"><b>${v.toLocaleString()}</b><span>${esc(k)}</span></div>`).join('')}${blogs?`<div class="kpi"><b>${blogs}</b><span>Blog articles</span></div>`:''}</div>`:`<div class="note">No posts went out in this period yet.</div>`}
    ${top.length?`<div><h3>Best posts</h3><div class="tops">${top.map(p=>{const r=rep.top[top.indexOf(p)];return `<div class="top">${r.image?`<img src="${esc(r.image)}" alt="">`:''}<div><b>${esc(r.platform)} · ${esc(r.date)}</b><p>${esc(r.text)}${r.text.length>=160?'…':''}</p><span class="small muted">${esc(r.stats||'Stats arrive within a day')}</span></div></div>`}).join('')}</div></div>`:''}
    <div><h3>What’s working</h3>${tips.length?`<ul class="tips">${tips.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="small muted" style="margin:0">Bolt uses these when it writes new posts for ${esc(b.name)}.</p>`:'<p class="muted" style="margin:0">Bolt needs a few more weeks of posts to spot patterns. It checks again each time you open Results.</p>'}</div>
@@ -1293,7 +1378,7 @@ async function viewResults(app){
    <div class="card noprint" id="aiBox" style="display:grid;gap:10px"></div>`;
   renderAiCheck(brand());
   $('#repPrint').onclick=()=>window.print();
-  $('#repMail').onclick=()=>{const sh=$('#sheet');sh.innerHTML=`<div style="display:grid;gap:12px;grid-column:1/-1;max-width:520px"><h2>Email this report</h2><label>Send to<input id="rmTo" type="email" placeholder="client@example.com" value="${esc(b.clientEmail||'')}"></label><label>Short note (optional)<textarea id="rmNote" rows="3" placeholder="Hi! Here’s how last month went.">${esc(b.reportNote||'')}</textarea></label><p class="small muted" style="margin:0">It comes from Bolt, with replies going to your email address.</p><div class="row"><button class="btn go" id="rmSend">Send report</button><button class="btn" id="rmClose">Cancel</button><span id="rmMsg" class="small" role="status"></span></div></div>`;$('#modal').classList.add('open');
+  $('#repMail').onclick=()=>{const sh=$('#sheet');sh.innerHTML=`<div style="display:grid;gap:12px;grid-column:1/-1;max-width:520px"><h2>Email this report</h2><label>Send to<input id="rmTo" type="email" placeholder="client@example.com" value="${esc(b.clientEmail||'')}"></label><label>Short note (optional)<textarea id="rmNote" rows="3" placeholder="Hi! Here’s how last month went.">${esc(b.reportNote||'')}</textarea></label><p class="small muted" style="margin:0">${S.agency&&S.agency.name?`It comes from ${esc(S.agency.name)}, with your logo and colors.`:'It comes from Bolt, with replies going to your email address.'}</p><div class="row"><button class="btn go" id="rmSend">Send report</button><button class="btn" id="rmClose">Cancel</button><span id="rmMsg" class="small" role="status"></span></div></div>`;$('#modal').classList.add('open');
     $('#rmClose').onclick=()=>$('#modal').classList.remove('open');
     $('#rmSend').onclick=async e=>{const to=$('#rmTo').value.trim(),note=$('#rmNote').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)){$('#rmMsg').textContent='Enter an email address.';return}e.target.disabled=true;$('#rmMsg').textContent='Sending…';
       try{await BOLT.api({action:'send_report',to,note,report:{...rep,logo:b.logo&&b.logo.length<300000?b.logo:'',color:(b.colors&&b.colors.primary)||''}});await put('brands',{...brand(),clientEmail:to,reportNote:note});$('#modal').classList.remove('open');toast('Report sent to '+to)}catch(x){$('#rmMsg').textContent=x.friendly||x.message||'Could not send.';e.target.disabled=false}}};

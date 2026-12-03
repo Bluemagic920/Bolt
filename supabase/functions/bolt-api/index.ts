@@ -144,8 +144,21 @@ async function mailQuota(uid: string, kind: string, max: number) {
   const r = await db`select count(*)::int n from public.bolt_alerts_sent where user_id = ${uid} and kind = ${kind} and sent_at > now() - interval '1 day'`;
   return (r[0]?.n || 0) < max;
 }
-function reportHtml(rep: any, note: string, from: string) {
-  const c = /^#[0-9a-f]{6}$/i.test(rep.color || "") ? rep.color : "#2F5BFF";
+const MEDIA_URL = "https://atjmhdhabonolouuiblm.supabase.co/functions/v1/media/";
+// Logos live in bolt_agency and are copied into public.media (which drops rows after 120 days); this keeps the copy fresh.
+async function keepLogo(g: any) {
+  const m = /\/media\/([a-z0-9]{16,40})\.jpg$/.exec(g?.logo_url || "");
+  if (!m || !g.logo_b64) return;
+  await db`insert into public.media(id, b64, mime) values (${m[1]}, ${g.logo_b64}, ${g.logo_mime || "image/png"}) on conflict (id) do update set created_at = now()`;
+}
+async function agencyFor(uid: string) {
+  const r = await db`select g.* from public.bolt_agency g join public.bolt_accounts a on a.user_id = g.user_id
+    where g.user_id = ${uid} and (a.is_owner or a.plan in ('agency', 'dfy')) and g.name <> ''`;
+  if (r[0]) { try { await keepLogo(r[0]); } catch (e) { console.error(e); } }
+  return r[0] || null;
+}
+function reportHtml(rep: any, note: string, from: string, ag: any = null) {
+  const c = ag && /^#[0-9a-f]{6}$/i.test(ag.color || "") ? ag.color : /^#[0-9a-f]{6}$/i.test(rep.color || "") ? rep.color : "#2F5BFF";
   const tot = Object.entries(rep.totals || {}).slice(0, 8);
   if (rep.blogs) tot.push(["Blog articles", rep.blogs]);
   const cells = tot.map(([k, v]) => `<td style="padding:6px;width:25%"><div style="background:#EAF2FF;border-radius:14px;padding:12px"><div style="font-size:24px;font-weight:700;color:${c}">${hx(Number(v).toLocaleString("en-US"))}</div><div style="font-size:13px;font-weight:700;color:#1B2A6B">${hx(k)}</div></div></td>`);
@@ -154,13 +167,14 @@ function reportHtml(rep: any, note: string, from: string) {
   const tips = (rep.tips || []).slice(0, 5).map((t: string) => `<li style="margin:4px 0">${hx(t)}</li>`).join("");
   return `<!doctype html><html><body style="margin:0;background:#EAF2FF;font-family:Arial,Helvetica,sans-serif;color:#1B2A6B"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:20px;overflow:hidden">
+${ag ? `<tr><td style="padding:16px 24px;border-bottom:1px solid #D3E1FB">${/^https:/.test(ag.logo_url || "") ? `<img src="${hx(ag.logo_url)}" alt="${hx(ag.name)}" height="40" style="height:40px;max-width:180px;vertical-align:middle">` : `<b style="font-size:18px">${hx(ag.name)}</b>`}</td></tr>` : ""}
 <tr><td style="background:${c};color:#fff;padding:22px 24px"><div style="font-size:22px;font-weight:700">${hx(rep.brand)} marketing report</div><div style="font-size:15px;opacity:.9">${hx(rep.period)}</div></td></tr>
 ${note ? `<tr><td style="padding:18px 24px 0;font-size:15px;line-height:1.5;white-space:pre-wrap">${hx(note)}</td></tr>` : ""}
 <tr><td style="padding:14px 18px"><table width="100%" cellpadding="0" cellspacing="0">${rows.join("") || '<tr><td style="padding:6px">No posts went out in this period.</td></tr>'}</table></td></tr>
 ${top ? `<tr><td style="padding:4px 24px 8px"><div style="font-size:17px;font-weight:700;margin-bottom:4px">Best posts</div><table width="100%" cellpadding="0" cellspacing="0">${top}</table></td></tr>` : ""}
 ${tips ? `<tr><td style="padding:8px 24px"><div style="font-size:17px;font-weight:700">What's working</div><ul style="padding-left:20px;margin:6px 0;font-size:15px">${tips}</ul></td></tr>` : ""}
 <tr><td style="padding:8px 24px 24px;font-size:15px"><b>Coming up:</b> ${hx(rep.next || 0)} posts approved and ready to go out.</td></tr>
-</table><p style="font-size:12px;color:#5468A8;max-width:560px;margin:14px auto 0">Sent by ${hx(from)} using Bolt. Reply to this email to reach them. Numbers come from the social networks and can lag by a day.</p></td></tr></table></body></html>`;
+</table><p style="font-size:12px;color:#5468A8;max-width:560px;margin:14px auto 0">${ag ? `Prepared by ${hx(ag.name)}${ag.website ? " · " + hx(ag.website) : ""}. Reply to this email to reach us.` : `Sent by ${hx(from)} using Bolt. Reply to this email to reach them.`} Numbers come from the social networks and can lag by a day.</p></td></tr></table></body></html>`;
 }
 
 
@@ -665,6 +679,28 @@ Deno.serve(async (req) => {
       return json({ error: { code: "bad_request", message: "Unknown action." } }, 400);
     }
 
+    if (body.action === "agency_get" || body.action === "agency_set") {
+      if (!(a.is_owner || ["agency", "dfy"].includes(a.plan))) return json({ error: { code: "forbidden", message: "Your own branding is part of the Agency plan." } }, 403);
+      if (body.action === "agency_set") {
+        const name = cleanName(body.name), color = /^#[0-9a-f]{6}$/i.test(String(body.color || "")) ? String(body.color) : "";
+        const cur = (await db`select logo_url, logo_b64, logo_mime from public.bolt_agency where user_id = ${uid}`)[0] || {};
+        let logo = body.keep_logo ? (cur.logo_url || "") : "", b64: string | null = body.keep_logo ? (cur.logo_b64 || null) : null, mime = cur.logo_mime || "image/png";
+        if (body.logo_b64) {
+          b64 = String(body.logo_b64).replace(/^data:[^,]+,/, "");
+          if (b64.length > 600000 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return json({ error: { code: "bad_request", message: "That logo is too big. Use a smaller PNG or JPG." } }, 400);
+          mime = body.logo_mime === "image/jpeg" ? "image/jpeg" : "image/png";
+          logo = MEDIA_URL + "ag" + uid.replace(/-/g, "").slice(0, 20) + Date.now().toString(36) + ".jpg";
+        }
+        const reply = EMAIL_RE.test(String(body.reply_to || "").trim()) ? String(body.reply_to).trim() : "";
+        const site = String(body.website || "").trim().replace(/[<>"'\s]/g, "").slice(0, 120);
+        await db`insert into public.bolt_agency(user_id, name, logo_url, logo_b64, logo_mime, color, reply_to, website, updated_at) values (${uid}, ${name}, ${logo}, ${b64}, ${mime}, ${color}, ${reply}, ${site}, now())
+                 on conflict (user_id) do update set name = excluded.name, logo_url = excluded.logo_url, logo_b64 = excluded.logo_b64, logo_mime = excluded.logo_mime, color = excluded.color, reply_to = excluded.reply_to, website = excluded.website, updated_at = now()`;
+        if (logo && b64) await keepLogo({ logo_url: logo, logo_b64: b64, logo_mime: mime });
+      }
+      const r = await db`select name, logo_url, color, reply_to, website from public.bolt_agency where user_id = ${uid}`;
+      return json({ result: r[0] || null });
+    }
+
     if (body.action === "local_events") {
       const where = String(body.location || "").trim().slice(0, 120);
       if (!where) return json({ error: { code: "bad_request", message: "Add the business's city in Brands first." } }, 400);
@@ -697,10 +733,12 @@ Deno.serve(async (req) => {
       const rep = body.report || {};
       if (!(await mailQuota(uid, "report", 25))) return json({ error: { code: "rate_limited", message: "You've sent 25 reports today. Try again tomorrow." } }, 429);
       const note = String(body.note || "").slice(0, 1500);
+      const ag = await agencyFor(uid);
       const who = u.user.email || "your marketing team";
-      const html = reportHtml(rep, note, who);
-      const text = `${rep.brand} marketing report, ${rep.period}\n\n${note ? note + "\n\n" : ""}${Object.entries(rep.totals || {}).map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${(rep.tips || []).map((t: string) => "- " + t).join("\n")}\n\nSent by ${who} using Bolt.`;
-      await sendMail(to, `${String(rep.brand || "Your").slice(0, 80)} marketing report: ${String(rep.period || "").slice(0, 40)}`, html, text, who);
+      const html = reportHtml(rep, note, who, ag);
+      const text = `${rep.brand} marketing report, ${rep.period}\n\n${note ? note + "\n\n" : ""}${Object.entries(rep.totals || {}).map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${(rep.tips || []).map((t: string) => "- " + t).join("\n")}\n\n${ag ? "Prepared by " + ag.name : "Sent by " + who + " using Bolt"}.`;
+      const replyTo = ag && EMAIL_RE.test(ag.reply_to || "") ? ag.reply_to : who;
+      await sendMail(to, `${String(rep.brand || "Your").slice(0, 80)} marketing report: ${String(rep.period || "").slice(0, 40)}`, html, text, replyTo, ag ? `${cleanName(ag.name) || "Bolt"} <hello@mail.profitharborai.com>` : MAIL_FROM);
       await db`insert into public.bolt_alerts_sent(user_id, kind, ref) values (${uid}, 'report', ${to + ":" + Date.now()})`;
       return json({ ok: true });
     }
