@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Unsubscribe</title>
+<style>
+body{margin:0;background:#f4f6fb;color:#1f2a44;font:500 17px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:grid;place-items:center;min-height:100vh;padding:20px;box-sizing:border-box}
+.box{background:#fff;border-radius:18px;padding:30px;max-width:440px;width:100%;text-align:center;box-shadow:0 2px 0 #dfe4f0}
+h1{font-size:22px;margin:0 0 8px}p{margin:0 0 18px;color:#4b5675}
+button{background:#1f2a44;color:#fff;border:0;border-radius:999px;padding:12px 24px;font:600 16px inherit;cursor:pointer}button:disabled{opacity:.6}
+button:focus-visible{outline:3px solid #2F5BFF;outline-offset:2px}
+</style></head><body><main class="box" id="box" aria-live="polite"><h1>Unsubscribe from these emails?</h1><p>You won’t get any more emails from this email series.</p><button id="go">Unsubscribe</button></main>
+<script>
+const c=new URLSearchParams(location.search).get('c')||'';const box=document.getElementById('box');
+const show=(h,p)=>{box.innerHTML='<h1></h1><p></p>';box.querySelector('h1').textContent=h;box.querySelector('p').textContent=p};
+if(!/^[0-9a-f-]{36}$/i.test(c))show('This link isn’t complete','Open the unsubscribe link from the email again.');
+else document.getElementById('go').onclick=async e=>{e.target.disabled=true;try{const r=await fetch('https://atjmhdhabonolouuiblm.supabase.co/functions/v1/bolt-review',{method:'POST',headers:{'Content-Type':'application/json',apikey:'sb_publishable_ZjkU8YK4yLC1TsyClWPuYQ_X826Ykl-'},body:JSON.stringify({action:'unsub',c})});const j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message);show('You’re unsubscribed',j.brand?`You won’t get more emails from ${j.brand}.`:'You won’t get more of these emails.')}catch(x){e.target.disabled=false;show('That didn’t work','Try again in a minute, or reply to the email and ask to be removed.')}};
+</script></body></html>

@@ -123,6 +123,134 @@ async function bufferGQL(key: string, query: string, variables: Record<string, u
   return j.data;
 }
 
+
+// ---------- email (Resend) ----------
+const MAIL_FROM = "Bolt <alerts@mail.profitharborai.com>";
+const MAIL_SUPPORT = "support@profitharborai.com";
+const hx = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+async function sendMail(to: string, subject: string, html: string, text: string, replyTo: string, from = MAIL_FROM) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) throw { code: "mail", message: "Email isn't set up yet." };
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to: [to], reply_to: replyTo, subject, html, text }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw { code: "mail", message: j?.message || `Email failed (${r.status}).` };
+  return j.id;
+}
+async function mailQuota(uid: string, kind: string, max: number) {
+  const r = await db`select count(*)::int n from public.bolt_alerts_sent where user_id = ${uid} and kind = ${kind} and sent_at > now() - interval '1 day'`;
+  return (r[0]?.n || 0) < max;
+}
+function reportHtml(rep: any, note: string, from: string) {
+  const c = /^#[0-9a-f]{6}$/i.test(rep.color || "") ? rep.color : "#2F5BFF";
+  const tot = Object.entries(rep.totals || {}).slice(0, 8);
+  if (rep.blogs) tot.push(["Blog articles", rep.blogs]);
+  const cells = tot.map(([k, v]) => `<td style="padding:6px;width:25%"><div style="background:#EAF2FF;border-radius:14px;padding:12px"><div style="font-size:24px;font-weight:700;color:${c}">${hx(Number(v).toLocaleString("en-US"))}</div><div style="font-size:13px;font-weight:700;color:#1B2A6B">${hx(k)}</div></div></td>`);
+  const rows: string[] = []; for (let i = 0; i < cells.length; i += 4) rows.push(`<tr>${cells.slice(i, i + 4).join("")}</tr>`);
+  const top = (rep.top || []).slice(0, 3).map((p: any) => `<tr><td style="padding:8px 0;border-top:1px solid #D3E1FB">${/^https:/.test(p.image || "") ? `<img src="${hx(p.image)}" width="64" height="64" style="float:left;margin-right:12px;border-radius:10px;object-fit:cover" alt="">` : ""}<b>${hx(p.platform)} · ${hx(p.date)}</b><br><span style="font-size:14px">${hx(String(p.text || "").slice(0, 160))}</span><br><span style="font-size:13px;color:#5468A8">${hx(p.stats || "")}</span></td></tr>`).join("");
+  const tips = (rep.tips || []).slice(0, 5).map((t: string) => `<li style="margin:4px 0">${hx(t)}</li>`).join("");
+  return `<!doctype html><html><body style="margin:0;background:#EAF2FF;font-family:Arial,Helvetica,sans-serif;color:#1B2A6B"><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+<table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:20px;overflow:hidden">
+<tr><td style="background:${c};color:#fff;padding:22px 24px"><div style="font-size:22px;font-weight:700">${hx(rep.brand)} marketing report</div><div style="font-size:15px;opacity:.9">${hx(rep.period)}</div></td></tr>
+${note ? `<tr><td style="padding:18px 24px 0;font-size:15px;line-height:1.5;white-space:pre-wrap">${hx(note)}</td></tr>` : ""}
+<tr><td style="padding:14px 18px"><table width="100%" cellpadding="0" cellspacing="0">${rows.join("") || '<tr><td style="padding:6px">No posts went out in this period.</td></tr>'}</table></td></tr>
+${top ? `<tr><td style="padding:4px 24px 8px"><div style="font-size:17px;font-weight:700;margin-bottom:4px">Best posts</div><table width="100%" cellpadding="0" cellspacing="0">${top}</table></td></tr>` : ""}
+${tips ? `<tr><td style="padding:8px 24px"><div style="font-size:17px;font-weight:700">What's working</div><ul style="padding-left:20px;margin:6px 0;font-size:15px">${tips}</ul></td></tr>` : ""}
+<tr><td style="padding:8px 24px 24px;font-size:15px"><b>Coming up:</b> ${hx(rep.next || 0)} posts approved and ready to go out.</td></tr>
+</table><p style="font-size:12px;color:#5468A8;max-width:560px;margin:14px auto 0">Sent by ${hx(from)} using Bolt. Reply to this email to reach them. Numbers come from the social networks and can lag by a day.</p></td></tr></table></body></html>`;
+}
+
+
+// ---------- email series (a brand emails its own customers) ----------
+const SEND_LIMIT: Record<string, number> = { starter: 500, agency: 2000, dfy: 5000, owner: 5000 };
+const UNSUB_PAGE = "https://bolt.profitharborai.com/unsubscribe/?c=";
+const UNSUB_POST = "https://atjmhdhabonolouuiblm.supabase.co/functions/v1/bolt-review?unsub=";
+const EMAIL_RE = /^[^@\s<>,;"']+@[^@\s<>,;"']+\.[a-z]{2,}$/i;
+const cleanName = (x: unknown) => String(x ?? "").replace(/[<>"\r\n,;]/g, "").trim().slice(0, 60);
+function seriesHtml(sr: any, m: any, contact: any) {
+  const c = /^#[0-9a-f]{6}$/i.test(sr.color || "") ? sr.color : "#2F5BFF";
+  const first = String(contact.name || "").split(/\s+/)[0];
+  const body = String(m.body || "").replace(/\{first ?name\}|\[first ?name\]/gi, first || "there");
+  const paras = body.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.6">${hx(p).replace(/\n/g, "<br>").replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:' + c + '">$1</a>')}</p>`).join("");
+  const unsub = UNSUB_PAGE + contact.id;
+  return {
+    html: `<!doctype html><html><body style="margin:0;background:#f4f6fb;font-family:Arial,Helvetica,sans-serif;color:#1f2a44"><span style="display:none;max-height:0;overflow:hidden">${hx(m.preview || "")}</span><table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+<table width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;background:#fff;border-radius:16px;overflow:hidden;border-top:6px solid ${c}"><tr><td style="padding:26px 26px 12px">${paras}</td></tr></table>
+<p style="font-size:12px;line-height:1.5;color:#6b7591;max-width:560px;margin:14px auto 0">${hx(sr.from_name)} · ${hx(sr.address)}<br>You're getting this because you signed up with ${hx(sr.from_name)}. <a href="${unsub}" style="color:#6b7591">Unsubscribe</a></p></td></tr></table></body></html>`,
+    text: `${body}\n\n--\n${sr.from_name} · ${sr.address}\nUnsubscribe: ${unsub}`,
+  };
+}
+async function sendSeriesMail(sr: any, m: any, contact: any) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) throw { code: "mail", message: "Email isn't set up yet." };
+  const { html, text } = seriesHtml(sr, m, contact);
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: `${cleanName(sr.from_name) || "Bolt"} <hello@mail.profitharborai.com>`, to: [contact.email], reply_to: sr.reply_to,
+      subject: String(m.subject || "").slice(0, 150), html, text,
+      headers: { "List-Unsubscribe": `<${UNSUB_POST}${contact.id}>, <mailto:${MAIL_SUPPORT}?subject=unsubscribe%20${contact.id}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+    }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw { code: "mail", message: j?.message || `Email failed (${r.status}).` };
+  return j.id as string;
+}
+async function processSeries() {
+  const out = { sent: 0, failed: 0, done: 0 };
+  const due = await db`
+    select s.id as series_id, s.user_id, m.contact_id, st.step, s.emails->st.step as msg
+    from public.bolt_series s
+    join public.bolt_accounts a on a.user_id = s.user_id
+    join public.bolt_series_members m on m.series_id = s.id
+    join public.bolt_contacts c on c.id = m.contact_id and c.unsubscribed_at is null
+    cross join lateral generate_series(0, jsonb_array_length(s.emails) - 1) as st(step)
+    where s.status = 'active'
+      and (a.is_owner or a.status = 'active' or (a.status = 'trialing' and (a.trial_ends is null or a.trial_ends > now())))
+      and m.joined_at + make_interval(days => coalesce((s.emails->st.step->>'sendDay')::int, st.step * 3)) <= now()
+      and not exists (select 1 from public.bolt_series_sends x where x.series_id = s.id and x.contact_id = m.contact_id and x.step = st.step)
+    order by s.created_at, m.joined_at, st.step
+    limit 600`;
+  const sentToday = new Map<string, number>(), limitOf = new Map<string, number>();
+  const series = new Map<string, any>(), contacts = new Map<string, any>();
+  for (const d of due) {
+    if (!limitOf.has(d.user_id)) {
+      const a = (await db`select plan, is_owner from public.bolt_accounts where user_id = ${d.user_id}`)[0] || {};
+      limitOf.set(d.user_id, SEND_LIMIT[a.is_owner ? "owner" : a.plan] || 300);
+      sentToday.set(d.user_id, (await db`select count(*)::int n from public.bolt_series_sends where user_id = ${d.user_id} and sent_at > now() - interval '1 day'`)[0].n);
+    }
+    if (sentToday.get(d.user_id)! >= limitOf.get(d.user_id)!) continue;
+    // only one step per contact per run, so a late joiner doesn't get the whole series at once
+    const ck = d.series_id + d.contact_id;
+    if (contacts.has("run:" + ck)) continue; contacts.set("run:" + ck, 1);
+    if (!series.has(d.series_id)) series.set(d.series_id, (await db`select * from public.bolt_series where id = ${d.series_id}`)[0]);
+    if (!contacts.has(d.contact_id)) contacts.set(d.contact_id, (await db`select * from public.bolt_contacts where id = ${d.contact_id}`)[0]);
+    const got = await db`insert into public.bolt_series_sends(series_id, contact_id, step, user_id) values (${d.series_id}, ${d.contact_id}, ${d.step}, ${d.user_id}) on conflict do nothing returning 1`;
+    if (!got.length) continue;
+    try {
+      const id = await sendSeriesMail(series.get(d.series_id), d.msg, contacts.get(d.contact_id));
+      await db`update public.bolt_series_sends set resend_id = ${id} where series_id = ${d.series_id} and contact_id = ${d.contact_id} and step = ${d.step}`;
+      out.sent++; sentToday.set(d.user_id, sentToday.get(d.user_id)! + 1);
+    } catch (e: any) {
+      out.failed++;
+      await db`update public.bolt_series_sends set error = ${String(e?.message || e).slice(0, 300)} where series_id = ${d.series_id} and contact_id = ${d.contact_id} and step = ${d.step}`;
+    }
+  }
+  return out;
+}
+async function seriesStats(uid: string, brandId: string) {
+  return await db`
+    select s.id, s.name, s.status, s.created_at, s.auto_join, jsonb_array_length(s.emails) as steps, s.emails,
+      (select count(*)::int from public.bolt_series_members m where m.series_id = s.id) as members,
+      (select count(*)::int from public.bolt_series_sends x where x.series_id = s.id and x.error is null) as sent,
+      (select count(*)::int from public.bolt_series_sends x where x.series_id = s.id and x.error is not null) as failed
+    from public.bolt_series s where s.user_id = ${uid} and s.brand_id = ${brandId} order by s.created_at desc limit 20`;
+}
+
 // ---------- WordPress (customer's own site, Application Password) ----------
 function wpSiteUrl(raw: string) {
   let s = String(raw || "").trim();
@@ -309,6 +437,48 @@ async function speak(text: string, voice: string, style: string) {
   throw { code: "server", message: "The voiceover couldn't be made right now (" + last + "). Try again, or make the video with music only." };
 }
 
+
+// ---------- AI search check (does an AI assistant recommend this business?) ----------
+async function aiAsk(q: string) {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw { code: "server", message: "Search isn't set up yet." };
+  const prompt = `A customer asks an AI assistant: "${q}"\nAnswer the way a helpful assistant would, using Google Search, naming specific local businesses where it makes sense. Keep it under 150 words. Then on the last line write only this JSON: {"recommended":["each business name you recommended, in order"]}`;
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
+    method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw { code: "server", message: j?.error?.message || "The check failed." };
+  const cand = j.candidates?.[0] || {};
+  const text = (cand.content?.parts || []).map((x: any) => x.text || "").join("");
+  let rec: string[] = [];
+  const at = text.lastIndexOf('{"recommended"');
+  try { if (at >= 0) rec = firstJSON(text.slice(at)).recommended || []; } catch { rec = []; }
+  const answer = (at >= 0 ? text.slice(0, at) : text).trim().slice(0, 1400);
+  const sources = (cand.groundingMetadata?.groundingChunks || []).map((c: any) => c.web).filter(Boolean).slice(0, 8).map((w: any) => ({ title: String(w.title || "").slice(0, 100), uri: String(w.uri || "") }));
+  return { q, answer, recommended: rec.map((x) => String(x).slice(0, 80)).slice(0, 10), sources };
+}
+
+
+async function findEvents(where: string, industry: string, from: string, to: string) {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw { code: "server", message: "Search isn't set up yet." };
+  const prompt = `Use Google Search to find real public events happening in or near ${where} between ${from} and ${to}: festivals, markets, parades, holiday light shows, big games, concerts, charity runs, school breaks and community days. Only include events with a confirmed date in that range. Reply with only a JSON array, at most 10 items: [{"date":"YYYY-MM-DD (first day)","name":"event name","where":"venue or area","idea":"one sentence: a post idea for a ${industry || "local"} business tied to this event"}]`;
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
+    method: "POST", headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw { code: "server", message: j?.error?.message || "Event search failed." };
+  const text = (j.candidates?.[0]?.content?.parts || []).map((x: any) => x.text || "").join("");
+  let list: any[] = [];
+  try { list = firstJSON(text); } catch { list = []; }
+  if (!Array.isArray(list)) list = [];
+  return list.filter((e) => /^\d{4}-\d{2}-\d{2}$/.test(String(e.date)) && e.date >= from && e.date <= to && e.name)
+    .map((e) => ({ date: e.date, name: String(e.name).slice(0, 90), where: String(e.where || "").slice(0, 90), idea: String(e.idea || "").slice(0, 200) }))
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 10);
+}
+
 // ---------- business search (Gemini + Google Search) ----------
 async function findBusinesses(what: string, where: string) {
   const key = Deno.env.get("GEMINI_API_KEY");
@@ -338,14 +508,16 @@ async function findBusinesses(what: string, where: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    // Hourly timer: publish scheduled blog articles (called by pg_cron with the shared key)
+    // Hourly timer: publish scheduled blog articles and send due email-series emails (called by pg_cron with the shared key)
     const cronKey = req.headers.get("x-alerts-key");
     if (cronKey) {
       const k = await db`select value from public.bolt_config where key = 'alerts_key'`;
       if (!k[0]?.value || k[0].value !== cronKey) return json({ error: { code: "forbidden", message: "forbidden" } }, 403);
       const cb = await req.clone().json().catch(() => ({}));
       if (cb.rebuild) { await blogSync([]); return json({ rebuilt: true }); }
-      return json({ published: await blogPublishDue() });
+      let emails: unknown = null;
+      try { emails = await processSeries(); } catch (e: any) { emails = { error: String(e?.message || e) }; }
+      return json({ published: await blogPublishDue(), emails });
     }
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u, error } = await auth.auth.getUser(token);
@@ -429,6 +601,108 @@ Deno.serve(async (req) => {
       let r = rows[0]?.r;
       if (typeof r === "string") { try { r = JSON.parse(r); } catch { /* keep text */ } }
       return json({ result: r });
+    }
+
+    if (String(body.action || "").startsWith("contacts_") || String(body.action || "").startsWith("series_")) {
+      const brandId = String(body.brandId || "").slice(0, 80);
+      if (!brandId) return json({ error: { code: "bad_request", message: "Pick a brand first." } }, 400);
+      const act = body.action;
+      if (act === "contacts_list") {
+        const rows = await db`select id, email, name, created_at, unsubscribed_at from public.bolt_contacts where user_id = ${uid} and brand_id = ${brandId} order by created_at desc limit 5000`;
+        return json({ result: { contacts: rows, series: await seriesStats(uid, brandId) } });
+      }
+      if (act === "contacts_add") {
+        if (body.consent !== true) return json({ error: { code: "bad_request", message: "Confirm these people agreed to get emails from this business." } }, 400);
+        const list = (Array.isArray(body.contacts) ? body.contacts : []).slice(0, 5000)
+          .map((c: any) => ({ email: String(c?.email || "").trim().toLowerCase().slice(0, 200), name: String(c?.name || "").trim().slice(0, 80) }))
+          .filter((c: any) => EMAIL_RE.test(c.email));
+        const have = (await db`select count(*)::int n from public.bolt_contacts where user_id = ${uid} and brand_id = ${brandId}`)[0].n;
+        if (have + list.length > 5000) return json({ error: { code: "bad_request", message: "Each brand can have up to 5,000 contacts." } }, 400);
+        let added = 0;
+        for (const c of list) {
+          const r = await db`insert into public.bolt_contacts(user_id, brand_id, email, name) values (${uid}, ${brandId}, ${c.email}, ${c.name}) on conflict (user_id, brand_id, email) do nothing returning id`;
+          if (r.length) { added++; await db`insert into public.bolt_series_members(series_id, contact_id) select id, ${r[0].id} from public.bolt_series where user_id = ${uid} and brand_id = ${brandId} and status = 'active' and auto_join on conflict do nothing`; }
+        }
+        return json({ result: { added, skipped: list.length - added, invalid: (body.contacts || []).length - list.length } });
+      }
+      if (act === "contacts_remove") {
+        const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).filter((x: string) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 5000);
+        if (ids.length) await db`delete from public.bolt_contacts where user_id = ${uid} and brand_id = ${brandId} and id in ${db(ids)}`;
+        return json({ ok: true });
+      }
+      const emailsIn = (Array.isArray(body.emails) ? body.emails : []).slice(0, 10).map((m: any, i: number) => ({
+        sendDay: Math.max(0, Math.min(90, parseInt(m?.sendDay) || (i ? i * 3 : 0))), subject: String(m?.subject || "").slice(0, 150), preview: String(m?.preview || "").slice(0, 200), body: String(m?.body || "").slice(0, 6000),
+      })).filter((m: any) => m.subject && m.body);
+      const fromName = cleanName(body.fromName), address = String(body.address || "").trim().slice(0, 200);
+      const replyTo = EMAIL_RE.test(String(body.replyTo || "").trim()) ? String(body.replyTo).trim() : u.user.email;
+      const color = /^#[0-9a-f]{6}$/i.test(String(body.color || "")) ? body.color : "#2F5BFF";
+      if (act === "series_test") {
+        if (!emailsIn.length || !fromName || !address) return json({ error: { code: "bad_request", message: "Add the business name, its mailing address and at least one email." } }, 400);
+        if (!(await mailQuota(uid, "series_test", 30))) return json({ error: { code: "rate_limited", message: "That's a lot of test emails today. Try again tomorrow." } }, 429);
+        const sr = { from_name: fromName, address, reply_to: replyTo, color };
+        const step = Math.max(0, Math.min(emailsIn.length - 1, parseInt(body.step) || 0));
+        await sendSeriesMail(sr, { ...emailsIn[step], subject: "[Test] " + emailsIn[step].subject }, { id: "00000000-0000-0000-0000-000000000000", email: u.user.email, name: "" });
+        await db`insert into public.bolt_alerts_sent(user_id, kind, ref) values (${uid}, 'series_test', ${String(Date.now())})`;
+        return json({ result: { to: u.user.email } });
+      }
+      if (act === "series_start") {
+        if (!emailsIn.length) return json({ error: { code: "bad_request", message: "Add at least one email." } }, 400);
+        if (!fromName || address.length < 8) return json({ error: { code: "bad_request", message: "Add the business name and its mailing address. The law requires an address in marketing emails." } }, 400);
+        const n = (await db`select count(*)::int n from public.bolt_contacts where user_id = ${uid} and brand_id = ${brandId} and unsubscribed_at is null`)[0].n;
+        if (!n) return json({ error: { code: "bad_request", message: "Add some contacts first." } }, 400);
+        const sr = (await db`insert into public.bolt_series(user_id, brand_id, name, emails, from_name, reply_to, address, color, auto_join)
+          values (${uid}, ${brandId}, ${String(body.name || "Email series").slice(0, 100)}, ${db.json(emailsIn)}, ${fromName}, ${replyTo}, ${address}, ${color}, ${body.autoJoin !== false}) returning id`)[0];
+        await db`insert into public.bolt_series_members(series_id, contact_id) select ${sr.id}, id from public.bolt_contacts where user_id = ${uid} and brand_id = ${brandId} and unsubscribed_at is null on conflict do nothing`;
+        return json({ result: { id: sr.id, members: n } });
+      }
+      if (["series_pause", "series_resume", "series_stop"].includes(act)) {
+        const st = act === "series_pause" ? "paused" : act === "series_resume" ? "active" : "stopped";
+        const sid = String(body.id || "");
+        if (!/^[0-9a-f-]{36}$/i.test(sid)) return json({ error: { code: "bad_request", message: "Missing series." } }, 400);
+        await db`update public.bolt_series set status = ${st} where id = ${sid} and user_id = ${uid} and status <> 'stopped'`;
+        return json({ result: { series: await seriesStats(uid, brandId) } });
+      }
+      return json({ error: { code: "bad_request", message: "Unknown action." } }, 400);
+    }
+
+    if (body.action === "local_events") {
+      const where = String(body.location || "").trim().slice(0, 120);
+      if (!where) return json({ error: { code: "bad_request", message: "Add the business's city in Brands first." } }, 400);
+      const d = (x: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? String(x) : "";
+      const from = d(body.from) || new Date().toISOString().slice(0, 10), to = d(body.to) || new Date(Date.now() + 45 * 864e5).toISOString().slice(0, 10);
+      const q1 = await useQuota(a, "ai"); if (q1) return json({ error: { code: "limit", message: q1 } }, 429);
+      return json({ result: { events: await findEvents(where, String(body.industry || "").slice(0, 80), from, to) } });
+    }
+
+    if (body.action === "ai_check") {
+      const qs = (Array.isArray(body.questions) ? body.questions : []).map((x: unknown) => String(x || "").trim().slice(0, 200)).filter(Boolean).slice(0, 3);
+      if (!qs.length) return json({ error: { code: "bad_request", message: "Add at least one question." } }, 400);
+      const name = String(body.name || "").trim().toLowerCase(), domain = String(body.domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+      const q1 = await useQuota(a, "ai"); if (q1) return json({ error: { code: "limit", message: q1 } }, 429);
+      const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const nn = norm(name).replace(/\b(llc|inc|co|company|the)\b/g, "").replace(/\s+/g, " ").trim();
+      const res = await Promise.all(qs.map((q: string) => aiAsk(q).catch((e) => ({ q, answer: "", recommended: [], sources: [], error: e?.message || "failed" }))));
+      for (const r of res as any[]) {
+        const hay = norm(r.answer + " " + r.recommended.join(" "));
+        const src = r.sources.map((s: any) => (s.title + " " + s.uri).toLowerCase()).join(" ");
+        r.rank = r.recommended.findIndex((x: string) => nn && norm(x).includes(nn)) + 1;
+        r.mentioned = !!((nn && hay.includes(nn)) || (domain && (hay.includes(norm(domain)) || src.includes(domain))));
+      }
+      return json({ result: { checked: new Date().toISOString(), results: res } });
+    }
+
+    if (body.action === "send_report") {
+      const to = String(body.to || "").trim().slice(0, 200);
+      if (!EMAIL_RE.test(to)) return json({ error: { code: "bad_request", message: "Enter a valid email address." } }, 400);
+      const rep = body.report || {};
+      if (!(await mailQuota(uid, "report", 25))) return json({ error: { code: "rate_limited", message: "You've sent 25 reports today. Try again tomorrow." } }, 429);
+      const note = String(body.note || "").slice(0, 1500);
+      const who = u.user.email || "your marketing team";
+      const html = reportHtml(rep, note, who);
+      const text = `${rep.brand} marketing report, ${rep.period}\n\n${note ? note + "\n\n" : ""}${Object.entries(rep.totals || {}).map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${(rep.tips || []).map((t: string) => "- " + t).join("\n")}\n\nSent by ${who} using Bolt.`;
+      await sendMail(to, `${String(rep.brand || "Your").slice(0, 80)} marketing report: ${String(rep.period || "").slice(0, 40)}`, html, text, who);
+      await db`insert into public.bolt_alerts_sent(user_id, kind, ref) values (${uid}, 'report', ${to + ":" + Date.now()})`;
+      return json({ ok: true });
     }
 
     if (body.action === "tts") {

@@ -119,5 +119,48 @@ Deno.serve(async (req) => {
     } catch (e) { out.errors.push(String((e as Error).message)); }
   }
 
+  // 3) Find clients follow-ups that are due, and client change requests
+  const fus = await db`
+    select d.user_id, coalesce(a.email, u.email) as email, d.id, coalesce(nullif(d.data->>'business',''), d.data->>'url') as biz, coalesce((d.data->>'fu')::int, 0) as fu
+    from public.bolt_docs d
+    join public.bolt_accounts a on a.user_id = d.user_id
+    join auth.users u on u.id = d.user_id
+    where d.col = 'leads' and d.data->>'status' = 'Contacted' and a.alerts and coalesce((d.data->>'fu')::int, 0) < 2
+      and (a.is_owner or a.status = 'active' or (a.status = 'trialing' and (a.trial_ends is null or a.trial_ends > now())))
+      and (case when coalesce((d.data->>'fu')::int, 0) = 0 then (d.data->>'contactedAt')::bigint + 3*86400000
+                else coalesce((d.data->>'lastFuAt')::bigint, (d.data->>'contactedAt')::bigint) + 5*86400000 end) <= extract(epoch from now()) * 1000
+      and d.data ? 'contactedAt'`;
+  const ch = await db`
+    select d.user_id, coalesce(a.email, u.email) as email, d.id, coalesce(b.data->>'name', 'Your brand') as brand, d.data->>'clientNote' as note, d.data->>'date' as date
+    from public.bolt_docs d
+    join public.bolt_accounts a on a.user_id = d.user_id
+    join auth.users u on u.id = d.user_id
+    left join public.bolt_docs b on b.user_id = d.user_id and b.col = 'brands' and b.id = d.data->>'brandId'
+    where d.col = 'posts' and d.data->>'clientStatus' = 'changes' and a.alerts and d.data->>'date' >= ${today}`;
+  out.followups = []; out.changes = [];
+  const group = (rows: any[]) => { const m = new Map<string, any[]>(); for (const r of rows) { if (!m.has(r.user_id)) m.set(r.user_id, []); m.get(r.user_id)!.push(r); } return m; };
+  for (const [uid, rows] of group(fus)) {
+    const email = rows[0].email; if (!email) continue;
+    const n = rows.length, subject = `${n} follow-up email${n === 1 ? " is" : "s are"} due`;
+    const list = rows.slice(0, 8).map((r) => `<li><b>${esc(r.biz)}</b> · ${r.fu ? "last note" : "first nudge"}</li>`).join("") + (n > 8 ? `<li>and ${n - 8} more</li>` : "");
+    out.followups.push({ email, n }); if (dry) continue;
+    try {
+      await once(uid, "followup", rows.map((r) => r.id + ":" + r.fu).sort().join(",").slice(0, 400), () => send(email, subject,
+        shell(subject, `<p style="margin:0 0 12px;font-size:16px;line-height:1.55">You emailed these businesses a few days ago. A short, friendly nudge now often gets the reply:</p><ul style="margin:0 0 4px;padding-left:20px;font-size:15px;line-height:1.6">${list}</ul>`, "Open Find clients", APP + "#leads"),
+        `${subject}. Open Find clients: ${APP}#leads`));
+    } catch (e) { out.errors.push(String((e as Error).message)); }
+  }
+  for (const [uid, rows] of group(ch)) {
+    const email = rows[0].email; if (!email) continue;
+    const n = rows.length, subject = `Your client asked for changes on ${n} post${n === 1 ? "" : "s"}`;
+    const list = rows.slice(0, 8).map((r) => `<li><b>${esc(r.brand)}</b>: “${esc(String(r.note || "").slice(0, 140))}”</li>`).join("");
+    out.changes.push({ email, n }); if (dry) continue;
+    try {
+      await once(uid, "client_changes", rows.map((r) => r.id + ":" + String(r.note || "").length).sort().join(",").slice(0, 400), () => send(email, subject,
+        shell(subject, `<ul style="margin:0 0 4px;padding-left:20px;font-size:15px;line-height:1.6">${list}</ul><p style="margin:12px 0 0;font-size:15px">Make the change in Calendar, then tap Approve.</p>`, "Open Calendar", APP + "#calendar"),
+        `${subject}. Open Calendar: ${APP}#calendar`));
+    } catch (e) { out.errors.push(String((e as Error).message)); }
+  }
+
   return Response.json(out);
 });
