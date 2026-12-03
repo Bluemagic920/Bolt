@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Bolt by Zeus One logo">
+  <rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/>
+  <path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/>
+  <path fill="#ffd21f" d="M118 8L74 104H102L84 192L136 92H108L130 8Z"/>
+</svg>
