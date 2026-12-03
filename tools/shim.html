@@ -3,19 +3,20 @@
 .gate{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px;overflow:auto}
 .gate[hidden],.gate [hidden]{display:none!important}
 .plgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}.pl{border:2px solid var(--line);border-radius:18px;padding:18px;display:grid;gap:10px;align-content:start}.pl ul{margin:0;padding-left:18px;display:grid;gap:4px}
-.gate .box{background:var(--card);border-radius:22px;padding:28px;width:min(420px,100%);display:grid;gap:14px;box-shadow:0 10px 40px #0002}
+.gate{background:var(--blue)}.gate .box{background:var(--card);border-radius:30px;padding:30px;width:min(430px,100%);display:grid;gap:14px;border-bottom:6px solid #C9D9FF;position:relative;margin-top:60px}.gate .box>.mascot{position:absolute;top:-62px;right:26px}
 .gate h1{font-size:30px}.gate label{display:grid;gap:6px;font-weight:600}
-.gate input{font:inherit;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
-.gate .go{font:inherit;font-weight:700;padding:13px;border-radius:999px;border:0;background:var(--hot);color:var(--hotink);cursor:pointer}
+.gate input{font:inherit;padding:12px 16px;border-radius:999px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.gate .go{font:600 18px Fredoka,sans-serif;padding:13px;border-radius:999px;border:0;border-bottom:4px solid var(--hotdeep);background:var(--hot);color:var(--hotink);cursor:pointer}
 .gate .go[disabled]{opacity:.6}.gate .links{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px}
 .gate a{color:inherit;font-weight:600}.gate .msg{min-height:22px;font-size:15px;color:var(--warn)}
-.acct{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px}.acct button{font:inherit;font-size:14px;font-weight:600;border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer}
+.acct{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:#DCE6FF}.acct button{font:600 14px Fredoka,sans-serif;border:0;background:#fff;color:var(--blue);border-radius:999px;padding:6px 14px;cursor:pointer}.acct button:hover{background:#FFD21F;color:var(--ink)}.pl{background:var(--card)}
 </style>
 <div class="gate" id="gate" hidden>
   <form class="box" id="gateForm" autocomplete="on">
-    <div class="logo" style="display:flex;align-items:center;gap:10px"><svg width="40" height="40" viewBox="0 0 200 200" aria-hidden="true"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/><path fill="#ffd21f" d="M118 8L74 104H102L84 192L136 92H108L130 8Z"/></svg><b style="font-family:'Space Grotesk';font-size:22px">Bolt</b></div>
+    <svg class="mascot bob" viewBox="0 0 120 130" width="96" height="104" aria-hidden="true"><path d="M66 6 L24 70 L52 70 L40 124 L96 50 L66 50 L80 6 Z" fill="#FFD21F" stroke="#FFD21F" stroke-width="12" stroke-linejoin="round"/><path d="M66 6 L24 70 L52 70 L40 124 L96 50 L66 50 L80 6 Z" fill="none" stroke="#F2B200" stroke-width="2.5" stroke-linejoin="round" opacity=".55"/><ellipse cx="46" cy="58" rx="5" ry="3" fill="#FF8FB1"/><ellipse cx="80" cy="56" rx="5" ry="3" fill="#FF8FB1"/><ellipse cx="54" cy="44" rx="6" ry="8" fill="#1B2A6B"/><ellipse cx="72" cy="44" rx="6" ry="8" fill="#1B2A6B"/><circle cx="56" cy="41" r="2.2" fill="#fff"/><circle cx="74" cy="41" r="2.2" fill="#fff"/><path d="M57 57 Q63 64 69 57" fill="none" stroke="#1B2A6B" stroke-width="3" stroke-linecap="round"/></svg>
+    <div class="logo" style="display:flex;align-items:center;gap:10px"><svg width="40" height="40" viewBox="0 0 200 200" aria-hidden="true"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/><path fill="#ffd21f" d="M118 8L74 104H102L84 192L136 92H108L130 8Z"/></svg><b style="font:600 26px Fredoka,sans-serif">Bolt</b></div>
     <h1 id="gateTitle">Sign in</h1>
-    <p class="muted" id="gateSub" style="margin:0">One click and your marketing strikes.</p>
+    <p class="muted" id="gateSub" style="margin:0">Hi! Sign in and let’s make some marketing.</p>
     <label>Email<input type="email" id="gEmail" required autocomplete="email"></label>
     <label id="gPassWrap">Password<input type="password" id="gPass" minlength="8" autocomplete="current-password"></label>
     <button class="go" id="gGo" type="submit">Sign in</button>
