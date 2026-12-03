@@ -137,6 +137,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:800}
 @media(max-width:900px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.learned,.sheet{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.tiles{grid-template-columns:minmax(0,1fr)}.steps,.choice,.f2{grid-template-columns:minmax(0,1fr)}.cal{grid-template-columns:minmax(0,1fr)}.cal .dh,.day.empty{display:none}.day{min-height:0}.colors{grid-template-columns:repeat(3,minmax(0,1fr))}.brandsel{max-width:150px}.hello{padding:12px}}
 @media(prefers-reduced-motion:reduce){.bar i,.tile,.btn{transition:none}.bob{animation:none}}
+.pc .cl{font-size:11px;font-weight:800;border-radius:999px;padding:1px 6px;white-space:nowrap}.pc .cl.ok{background:#D8F7EC;color:#0F8A63}.pc .cl.ch{background:#FFF0C7;color:#B45F00}
 </style>
 </head>
 <body>
@@ -570,7 +571,7 @@ async function importPending(){
     const cur=S.brands.find(x=>x.id===b.id)||b;await put('brands',{...cur,logo,pendingImages:left});toast(`Added ${n} image${n===1?'':'s'} to ${b.name}${left.length?` (${left.length} still to fetch; reason: ${grabImage.err||'unknown'})`:''}`,left.length?20000:4000)}}
   finally{S.importing=false}
 }
-function autoSync(){importPending();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&p.date>=ymd(new Date())&&(S.brands.find(b=>b.id===p.brandId)||{}).mode==='auto'))syncBuffer(false)}
+function autoSync(){importPending();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&p.date>=ymd(new Date())&&((S.brands.find(b=>b.id===p.brandId)||{}).mode==='auto'||p.clientStatus==='approved')))syncBuffer(false)}
 
 /* ---------- images ---------- */
 function loadImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('image'));i.src=src})}
@@ -1034,6 +1035,37 @@ function md2html(md){
     if(list)flush();para.push(l)}
   flush();return out.join('\n');
 }
+
+/* ---------- client approval link ---------- */
+async function review(body){const {data,error}=await BOLT.sb.functions.invoke('bolt-review',{body});if(error){let m=error.message;try{const j=await error.context.json();m=j.error?.message||m}catch{}throw {friendly:m}}if(data&&data.error)throw {friendly:data.error.message||'Something went wrong.'};return data.result}
+async function sharePreviews(b,force){
+  const today=ymd(new Date());const todo=S.posts.filter(p=>p.brandId===b.id&&p.date>=today&&['draft','approved','scheduled'].includes(p.status)&&p.graphic&&!p.video&&(force||!p.previewUrl)&&!p.mediaUrl);let n=0;
+  for(const p of todo){try{toast(`Getting post pictures ready… ${++n} of ${todo.length}`,60000);const cv=document.createElement('canvas');await paint(cv,b,gFix(p.graphic,b),'square');
+    const jpg=cv.toDataURL('image/jpeg',0.85).split(',')[1];const mid=('pv'+p.id+Date.now().toString(36)).replace(/[^a-z0-9]/gi,'').toLowerCase().slice(0,40);
+    const r=await sql(`select reader.save_media('${mid}', $img$${jpg}$img$) as r`);if(r&&r.ok){const cur=S.posts.find(x=>x.id===p.id)||p;await put('posts',{...cur,previewUrl:r.url,previewAt:Date.now()})}}catch(e){}}
+  if(todo.length)toast('Post pictures are ready',3000);
+}
+function renderShare(b){
+  const box=$('#shareBox');if(!box)return;
+  if(!isWeb()){box.innerHTML='<p class="small muted" style="margin:0">Client approval links work in Bolt at bolt.profitharborai.com/app.</p>';return}
+  box.innerHTML='<p class="small muted" style="margin:0">Loading…</p>';
+  review({action:'share_get',brandId:b.id}).then(sh=>{
+    const waiting=S.posts.filter(p=>p.brandId===b.id&&p.clientStatus==='changes'&&p.date>=ymd(new Date())).length;
+    box.innerHTML=`<p class="small" style="margin:0">Send your client one private link. They see the upcoming posts for ${esc(b.name)} and can approve them or ask for changes, without signing in.</p>
+    ${sh&&sh.url?`<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="shUrl" readonly value="${esc(sh.url)}" style="flex:1;min-width:220px"><button class="btn primary" id="shCopy">Copy link</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="shOpen">Open client page</button><button class="btn" id="shPics">Update post pictures</button><button class="btn" id="shNew">Make a new link</button><button class="btn" id="shOff">Turn off link</button></div>
+    ${waiting?`<p class="small warn" style="margin:0">${waiting} post${waiting>1?'s have':' has'} change requests from your client. Look for the yellow note in Calendar.</p>`:''}
+    <p class="small muted" style="margin:0">Posts your client approves are marked approved. If this brand is set to post automatically, Bolt sends them to Buffer.</p>`
+    :`<div><button class="btn primary" id="shMake">Create client link</button></div>`}`;
+    const make=async e=>{e.target.disabled=true;try{await sharePreviews(b);await review({action:'share_create',brandId:b.id});S.openShare=true;toast('Client link ready');renderShare(b)}catch(x){toast(x.friendly||x.message||'Could not create the link.',7000);e.target.disabled=false}};
+    $('#shMake')&&($('#shMake').onclick=make);
+    $('#shNew')&&($('#shNew').onclick=e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Old link stops working. Tap again';return}make(e)});
+    $('#shCopy')&&($('#shCopy').onclick=async()=>{try{await navigator.clipboard.writeText(sh.url);toast('Link copied')}catch{$('#shUrl').select();toast('Press Ctrl+C (or Cmd+C) to copy')}});
+    $('#shOpen')&&($('#shOpen').onclick=()=>window.open(sh.url,'_blank','noopener'));
+    $('#shPics')&&($('#shPics').onclick=async e=>{e.target.disabled=true;await sharePreviews(b,true);e.target.disabled=false});
+    $('#shOff')&&($('#shOff').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Tap again to turn off';return}try{await review({action:'share_revoke',brandId:b.id});toast('Client link turned off');renderShare(b)}catch(x){toast(x.friendly||x.message,6000)}});
+  }).catch(e=>{box.innerHTML=`<p class="small warn" style="margin:0">${esc(e.friendly||e.message||'Could not load.')}</p>`});
+}
 function renderSite(b){
   const box=$('#siteBox');if(!box)return;
   if(!isWeb()){box.innerHTML='<p class="small muted" style="margin:0">Posting blog articles to your website works in Bolt at bolt.profitharborai.com/app.</p>';return}
@@ -1221,7 +1253,7 @@ function viewCal(app){
   const posts=S.posts.filter(p=>p.brandId===b.id);const inMonth=posts.filter(p=>p.date&&p.date.startsWith(`${y}-${String(mo+1).padStart(2,'0')}`));
   const need=inMonth.filter(p=>p.status==='draft').length;const ready=posts.filter(p=>p.status==='approved'&&p.date>=today).length;
   let cells='';for(let i=0;i<first.getDay();i++)cells+='<div class="day empty off"></div>';
-  for(let dd=1;dd<=n;dd++){const k=ymd(new Date(y,mo,dd));const ps=posts.filter(p=>p.date===k);cells+=`<div class="day ${k===today?'today':''} ${k<today?'off':''} ${ps.length?'':'empty'}"><span class="n">${new Date(y,mo,dd).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span>${ps.map(p=>`<button class="pc ${esc(p.status)}" data-p="${esc(p.id)}"><b>${esc(p.platform)}</b><br>${esc((p.hook||p.caption||'').slice(0,60))}</button>`).join('')}</div>`}
+  for(let dd=1;dd<=n;dd++){const k=ymd(new Date(y,mo,dd));const ps=posts.filter(p=>p.date===k);cells+=`<div class="day ${k===today?'today':''} ${k<today?'off':''} ${ps.length?'':'empty'}"><span class="n">${new Date(y,mo,dd).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span>${ps.map(p=>`<button class="pc ${esc(p.status)}" data-p="${esc(p.id)}"><b>${esc(p.platform)}</b>${p.clientStatus==='approved'?' <span class="cl ok" title="Your client approved this">✓ client</span>':p.clientStatus==='changes'?' <span class="cl ch" title="Your client asked for a change">client note</span>':''}<br>${esc((p.hook||p.caption||'').slice(0,60))}</button>`).join('')}</div>`}
   app.innerHTML=`<section style="display:grid;gap:12px"><div class="row" style="justify-content:space-between"><h1>${first.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h1><div class="row"><button class="btn sm" id="prev" aria-label="Previous month">←</button><button class="btn sm" id="next" aria-label="Next month">→</button><button class="btn go" id="planBtn">Plan my month</button></div></div>
   <div class="row" style="justify-content:space-between"><div class="legend"><span>Needs your OK</span><span class="a">Approved</span><span class="s">Scheduled in Buffer</span></div><div class="row">${need?`<button class="btn sm" id="approveAll">Approve all ${need} this month</button>`:''}${ready?`<button class="btn sm" id="sendBuf">Send ${ready} to Buffer</button>`:''}</div></div>
   <p class="small muted" style="margin:0">${esc(b.name)} is set to <b>${b.mode==='auto'?'post automatically':'wait for your approval'}</b>. Approved posts are sent to Buffer, which publishes them at the scheduled time.</p>
@@ -1408,6 +1440,7 @@ function openPost(p,onDesign){
   ${saved?`<div class="card" style="padding:12px;display:grid;gap:8px;border:2px solid var(--line)"><b>When to post</b><div class="f2"><label>Date<input type="date" id="pd" min="${ymd(new Date())}" value="${esc(p.date||'')}"></label><label>Time<input type="time" id="pt" value="${esc(p.time||'10:00')}"></label></div><span class="small muted">Your local time. Approve schedules it for this date and time, or tap Post now to publish right away.</span></div><label>Platform<select id="pp">${PLATFORMS.map(x=>`<option ${x===p.platform?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
   <label>Caption<textarea id="pc" rows="9">${esc(p.caption)}</textarea></label><label>Hashtags<input id="ph" value="${esc((p.hashtags||[]).join(' '))}"></label>
   ${saved?`<p style="margin:0">Status: <b class="${p.status==='draft'?'warn':'okc'}">${{draft:'Needs your OK',approved:'Approved, waiting to send',scheduled:p.date<ymd(new Date())?'Posted by Buffer':'Scheduled in Buffer'}[p.status]||esc(p.status)}</b></p>`:''}
+  ${saved&&p.clientStatus==='changes'?`<div class="note" style="background:#FFF0C7;border-color:#F3D27A;margin:0"><b>Your client asked for a change:</b> “${esc(p.clientNote||'')}”<br><span class="small">Make the change, then tap Approve. The note clears and the client page updates.</span></div>`:saved&&p.clientStatus==='approved'?'<p class="small okc" style="margin:0"><b>Your client approved this post.</b></p>':''}
   <div class="row">${saved?(p.status==='scheduled'?'<button class="btn go" id="resBtn">Update in Buffer</button><button class="btn" id="unBtn">Pull it back</button>':`<button class="btn go" id="apBtn">${p.status==='approved'?'Save':'Approve & schedule'}</button><button class="btn" id="nowBtn">Post now</button>${p.status==='approved'?'<button class="btn" id="unBtn">Hold it</button>':''}`):'<button class="btn go" id="useBtn">Use this design</button>'}<button class="btn" id="cpBtn">Copy caption</button>${saved?'<button class="btn" id="rmBtn">Delete</button>':''}</div></div>`;
   $('#modal').classList.add('open');const cv=$('#pv');const redraw=()=>paint(cv,b,g,size);redraw();
   sheet.querySelectorAll('[data-sz]').forEach(x=>x.onclick=()=>{size=x.dataset.sz;sheet.querySelectorAll('[data-sz]').forEach(y=>y.classList.toggle('on',y===x));redraw()});
@@ -1422,7 +1455,7 @@ function openPost(p,onDesign){
   $('#vidBtn').onclick=()=>openVideo({...collect(),graphic:g},b);
   $('#useBtn')&&($('#useBtn').onclick=()=>{onDesign&&onDesign(g);close()});
   $('#nowBtn')&&($('#nowBtn').onclick=async e=>{e.target.disabled=true;const d=new Date();const np={...collect(),status:'approved',date:ymd(d),time:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),now:true};try{await put('posts',np);toast('Posting now…',60000);await sendToBuffer(np,b);toast(`Sent to ${np.platform} now. It will appear in a minute or two.`,7000);close()}catch(x){toast(bufMsg(x),8000);e.target.disabled=false}});
-  $('#apBtn')&&($('#apBtn').onclick=async()=>{const c0=collect();if(c0.date&&new Date(`${c0.date}T${c0.time||'10:00'}`).getTime()<Date.now()+2*60000){toast('That time has already passed. Pick a later time, or tap Post now.',7000);return}const np={...c0,status:'approved'};await put('posts',np);toast('Approved. Sending to Buffer…');close();syncBuffer(false,np)});
+  $('#apBtn')&&($('#apBtn').onclick=async()=>{const c0=collect();if(c0.date&&new Date(`${c0.date}T${c0.time||'10:00'}`).getTime()<Date.now()+2*60000){toast('That time has already passed. Pick a later time, or tap Post now.',7000);return}const np={...c0,status:'approved'};if(np.clientStatus==='changes'){np.clientStatus='';np.clientNote=''}if(JSON.stringify(np.graphic)!==JSON.stringify(p.graphic))delete np.previewUrl;await put('posts',np);toast('Approved. Sending to Buffer…');close();syncBuffer(false,np)});
   $('#unBtn')&&($('#unBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'draft',bufferId:''});toast('On hold');close()}catch(x){toast(bufMsg(x));e.target.disabled=false}});
   $('#resBtn')&&($('#resBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'approved',bufferId:''});close();syncBuffer(true)}catch(x){toast(bufMsg(x));e.target.disabled=false}});
   $('#rmBtn')&&($('#rmBtn').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent=p.status==='scheduled'?'Tap again: also removes it from Buffer':'Tap again to delete';return}try{if(p.status==='scheduled')await unsend(p);await del('posts',p.id);close()}catch(x){toast(bufMsg(x))}});
@@ -1452,6 +1485,7 @@ function viewBrands(app){
   <details open><summary>How posts go out</summary><div class="choice"><button data-mode="review" class="${b.mode!=='auto'?'on':''}"><b>Let me approve each post</b>Posts wait until you tap Approve.</button><button data-mode="auto" class="${b.mode==='auto'?'on':''}"><b>Post automatically</b>Approved for you; you can still edit or hold any post.</button></div></details>
   <details ${S.openChan?'open':''}><summary>Social accounts (Buffer)</summary><div id="chanBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openSite?'open':''}><summary>Your website (blog posts)</summary><div id="siteBox" style="display:grid;gap:10px"></div></details>
+  <details ${S.openShare?'open':''}><summary>Client approval link</summary><div id="shareBox" style="display:grid;gap:10px"></div></details>
   <details><summary>Logo and photos (${imgs.length})</summary><div style="display:grid;gap:10px"><div class="row">${b.logo?`<img alt="Logo" src="${esc(b.logo)}" style="height:56px;background:#fff;border-radius:10px;padding:6px">`:'<span class="muted">No logo yet</span>'}<label class="btn sm" style="display:inline-flex;align-items:center">Upload logo<input type="file" accept="image/*" id="logoIn" hidden></label></div>
   <div class="thumbs">${imgs.map(i=>`<span style="position:relative"><img alt="" src="${esc(i.data)}"><button class="btn sm" data-rmimg="${esc(i.id)}" style="position:absolute;right:2px;top:2px;min-height:28px;padding:2px 8px">×</button></span>`).join('')}</div>
   <label class="btn" style="display:inline-flex;width:max-content;align-items:center">Upload photos<input type="file" accept="image/*" multiple id="photoIn" hidden></label><span class="small muted">Product shots, your shop, your team. They’ll show up in posts.</span>
@@ -1467,7 +1501,7 @@ function viewBrands(app){
     <div class="f2"><label>Heading font (Google Fonts name)<input data-f="fonts.heading" value="${esc(b.fonts?.heading)}"></label><label>Body font<input data-f="fonts.body" value="${esc(b.fonts?.body)}"></label></div>
     <div class="row"><button class="btn go" id="saveB">Save changes</button><span id="bs" class="small muted"></span></div></div></details>
   <details><summary>Remove this brand</summary><p class="small muted">Deletes the brand, its photos and its planned posts.</p><button class="btn" id="delB">Delete ${esc(b.name)}</button></details></div></section>`;
-  renderChannels(b);renderSite(b);
+  renderChannels(b);renderSite(b);renderShare(b);
   app.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{S.cur=x.dataset.b;localSet('cur',S.cur);refresh()});
   $('#addB').onclick=()=>{S.onboard={stage:'start'};refresh()};
   app.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>put('brands',{...b,mode:x.dataset.mode}).then(()=>toast('Saved')));

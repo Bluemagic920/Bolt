@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Review your posts | Bolt</title><link rel="icon" href="../bolt-logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{--bg:#EAF2FF;--ink:#1B2A6B;--soft:#5468A8;--line:#D3E1FB;--blue:#2F5BFF;--hot:#FFD21F;--hotdeep:#E0A800;--ok:#0F8A63;--okbg:#D8F7EC;--warn:#B45F00;--warnbg:#FFF0C7}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.55 Nunito,system-ui,sans-serif}
+h1,h2{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.15;margin:0}
+.top{background:var(--blue);color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top img.logo{height:44px;max-width:160px;object-fit:contain;background:#fff;border-radius:12px;padding:4px 8px}
+.top h1{font-size:24px;flex:1;min-width:200px}.top p{margin:2px 0 0;color:#DCE6FF;font-size:15px}
+main{max-width:1100px;margin:0 auto;padding:22px max(4vw,16px) 70px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.post{background:#fff;border:2px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column}
+.post.ok{border-color:#9fdcc6}.post.ch{border-color:#F3D27A}
+.post img,.post video{width:100%;display:block;background:var(--bg);aspect-ratio:1/1;object-fit:cover}
+.noimg{aspect-ratio:3/1;display:grid;place-items:center;background:var(--bg);color:var(--soft);font-weight:800}
+.body{padding:14px 16px;display:grid;gap:8px;flex:1;align-content:start}
+.meta{display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:15px}.meta span{color:var(--blue)}
+.cap{white-space:pre-wrap;font-size:15.5px;max-height:220px;overflow:auto}
+.tags{color:var(--soft);font-size:14px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 16px}
+.btn{border-radius:999px;padding:10px 18px;font:600 16px Fredoka,Nunito,sans-serif;border:2px solid var(--line);border-bottom-width:4px;background:#fff;color:var(--ink);cursor:pointer}
+.btn.go{background:var(--hot);border-color:var(--hot);border-bottom-color:var(--hotdeep)}
+.btn:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.state{border-radius:14px;padding:8px 12px;font-weight:800;font-size:15px}.state.ok{background:var(--okbg);color:var(--ok)}.state.ch{background:var(--warnbg);color:var(--warn)}
+textarea{width:100%;min-height:90px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;font:inherit;color:inherit}
+.msg{background:#fff;border:2px solid var(--line);border-radius:22px;padding:28px;text-align:center;max-width:560px;margin:40px auto}
+.foot{text-align:center;color:var(--soft);font-size:14px;margin-top:30px}.foot a{color:var(--soft)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;font-weight:800;display:none;max-width:90vw;z-index:9}
+</style></head><body>
+<header class="top" id="top"><div><h1>Review your posts</h1><p>Loading…</p></div></header>
+<main id="main" aria-live="polite"></main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const API='https://atjmhdhabonolouuiblm.supabase.co/functions/v1/bolt-review';
+const KEY='sb_publishable_ZjkU8YK4yLC1TsyClWPuYQ_X826Ykl-';
+const token=new URLSearchParams(location.search).get('t')||'';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let data=null;
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)}
+async function call(body){const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({...body,token})});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error?.message||'Something went wrong. Try again.');return j}
+const when=p=>{if(!p.date)return 'Not scheduled';const d=new Date(p.date+'T'+(p.time||'10:00'));return d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})+' · '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
+function render(){
+  const b=data.brand,posts=data.posts;
+  $('#top').innerHTML=`${b.logo?`<img class="logo" src="${esc(b.logo)}" alt="${esc(b.name)} logo">`:''}<div style="flex:1;min-width:200px"><h1>${esc(b.name)}: your upcoming posts</h1><p>Tap Approve on the ones you like, or tell us what to change.</p></div>`;
+  if(!posts.length){$('#main').innerHTML='<div class="msg"><h2>You’re all caught up</h2><p>There are no upcoming posts to review right now. We’ll send you a note when new ones are ready.</p></div>';return}
+  const waiting=posts.filter(p=>!p.client&&p.status!=='scheduled').length;
+  $('#main').innerHTML=`<div class="bar"><b>${posts.length} upcoming post${posts.length>1?'s':''}${waiting?` · ${waiting} waiting for you`:''}</b>${waiting>1?`<button class="btn go" id="all">Approve all ${waiting}</button>`:''}</div><div class="grid">${posts.map(card).join('')}</div><p class="foot">Made with <a href="https://bolt.profitharborai.com/" target="_blank" rel="noopener">Bolt</a>. This page is private. Only people with this link can see it.</p>`;
+  $('#all')&&($('#all').onclick=async e=>{e.target.disabled=true;let n=0;for(const p of posts.filter(p=>!p.client&&p.status!=='scheduled')){try{await call({action:'approve',id:p.id});p.client='approved';n++}catch{}}toast(`Approved ${n} post${n===1?'':'s'}. Thank you!`);render()});
+  document.querySelectorAll('[data-ok]').forEach(x=>x.onclick=async()=>{const p=posts.find(q=>q.id===x.dataset.ok);x.disabled=true;try{await call({action:'approve',id:p.id});p.client='approved';p.note='';toast('Approved. Thank you!');render()}catch(e){toast(e.message);x.disabled=false}});
+  document.querySelectorAll('[data-ch]').forEach(x=>x.onclick=()=>{const box=x.closest('.post').querySelector('.chbox');box.hidden=false;box.querySelector('textarea').focus()});
+  document.querySelectorAll('[data-send]').forEach(x=>x.onclick=async()=>{const p=posts.find(q=>q.id===x.dataset.send);const note=x.closest('.chbox').querySelector('textarea').value.trim();if(!note){toast('Tell us what to change.');return}x.disabled=true;try{await call({action:'change',id:p.id,note});p.client='changes';p.note=note;toast('Got it. We’ll make the change.');render()}catch(e){toast(e.message);x.disabled=false}});
+}
+function card(p){
+  const media=p.video?`<video src="${esc(p.video)}" controls playsinline preload="metadata"></video>`:p.image?`<img src="${esc(p.image)}" alt="Post image" loading="lazy">`:'<div class="noimg">Text post</div>';
+  const st=p.client==='approved'||p.status==='scheduled'?`<div class="state ok">${p.status==='scheduled'?'Approved and scheduled':'You approved this'}</div>`:p.client==='changes'?`<div class="state ch">You asked for a change: “${esc(p.note)}”</div>`:'';
+  const cls=p.client==='approved'||p.status==='scheduled'?'ok':p.client==='changes'?'ch':'';
+  return `<article class="post ${cls}">${media}<div class="body"><div class="meta"><span>${esc(p.platform||'Post')}</span><div>${esc(when(p))}</div></div><div class="cap">${esc(p.caption)}</div>${(p.hashtags||[]).length?`<div class="tags">${esc(p.hashtags.map(h=>'#'+String(h).replace(/^#/,'')).join(' '))}</div>`:''}${st}</div>
+  ${p.status==='scheduled'?'':`<div class="acts">${p.client==='approved'?'':`<button class="btn go" data-ok="${esc(p.id)}">Approve</button>`}<button class="btn" data-ch="${esc(p.id)}">${p.client==='changes'?'Change my note':'Ask for changes'}</button></div>
+  <div class="chbox acts" hidden style="display:grid"><textarea aria-label="What should we change?" placeholder="What should we change? For example: use a different photo, mention our holiday hours.">${p.client==='changes'?esc(p.note):''}</textarea><div><button class="btn go" data-send="${esc(p.id)}">Send note</button></div></div>`}</article>`;
+}
+(async()=>{
+  if(!token){$('#top').innerHTML='<div><h1>Review your posts</h1></div>';$('#main').innerHTML='<div class="msg"><h2>This link isn’t complete</h2><p>Open the full link you were sent, or ask for a new one.</p></div>';return}
+  try{data=(await call({action:'list'})).result;render()}catch(e){$('#top').innerHTML='<div><h1>Review your posts</h1></div>';$('#main').innerHTML=`<div class="msg"><h2>We couldn’t open this page</h2><p>${esc(e.message)}</p></div>`}
+})();
+</script></body></html>
