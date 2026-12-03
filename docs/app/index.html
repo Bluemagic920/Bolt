@@ -1327,7 +1327,7 @@ function seoHTML(d){const ai=d.ai||{};const fails=d.checks.filter(c=>!c.pass),pa
   <div class="f2"><div><h3>Keywords to target</h3>${(ai.keywords||[]).map(k=>`<span class="tag">${esc(k)}</span>`).join('')}</div><div><h3>Content ideas</h3><ul style="margin:4px 0">${(ai.contentIdeas||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>
   <div><h3>All checks (${passes.length} passed, ${fails.length} to fix)</h3><div class="checks">${[...fails,...passes].map(c=>`<div class="${c.pass?'pass':'fail'}"><b>${esc(c.name)}</b>${esc(c.detail)}</div>`).join('')}</div></div></div>`}
 
-function setBusy(on,text){S.busy=on;S.busyText=text||'';const g=$('#goBtn');if(g){g.disabled=on;$('#stopBtn').hidden=!on;$('#status').textContent=text||''}}
+function setBusy(on,text){S.busy=on;S.busyText=text||'';const g=$('#goBtn');if(g){g.disabled=on;const sb=$('#stopBtn');if(sb)sb.hidden=!on;const st=$('#status');if(st)st.textContent=text||''}}
 async function create(){
   const b=brand();const tool=S.tool==='ads'&&S.adKind==='google'?'google':S.tool;
   S.ctl=new AbortController();setBusy(true,'Thinking… this usually takes 20–60 seconds.');
