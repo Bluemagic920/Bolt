@@ -76,3 +76,18 @@ create policy "bolt media upload own folder" on storage.objects for insert to au
   with check (bucket_id = 'bolt-media' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "bolt media delete own" on storage.objects for delete to authenticated
   using (bucket_id = 'bolt-media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Brand websites for blog posting (WordPress Application Passwords; server-only access)
+create table if not exists public.bolt_sites (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  brand_id text not null,
+  kind text not null default 'wordpress',
+  site_url text not null,
+  username text not null,
+  app_password text not null,
+  site_name text,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, brand_id)
+);
+alter table public.bolt_sites enable row level security;
+revoke all on public.bolt_sites from anon, authenticated;

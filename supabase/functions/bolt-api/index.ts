@@ -28,7 +28,7 @@ const READER: Record<string, string> = {
   fetch_image_to: "$1::text, $2::text",
   chunk: "$1::text, $2::int, $3::int",
   save_media: "$1::text, $2::text",
-  gen_image_to: "$1::text, $2::jsonb",
+  gen_image_to: "$1::text, ($2::text)::jsonb",
 };
 
 function monthKey() {
@@ -121,6 +121,48 @@ async function bufferGQL(key: string, query: string, variables: Record<string, u
   if (unauth(r, j)) throw { code: "buffer_key", message: "Buffer didn't accept that API key. Copy it again from Buffer → Settings → API." };
   if (j.errors?.length) throw { code: "buffer", message: j.errors.map((e: any) => e.message).join("; ") };
   return j.data;
+}
+
+// ---------- WordPress (customer's own site, Application Password) ----------
+function wpSiteUrl(raw: string) {
+  let s = String(raw || "").trim();
+  if (!s) throw { code: "bad_request", message: "Type your website address." };
+  if (!/^https?:\/\//i.test(s)) s = "https://" + s;
+  let u: URL;
+  try { u = new URL(s); } catch { throw { code: "bad_request", message: "That website address doesn't look right." }; }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== "https:") throw { code: "bad_request", message: "Your site needs to use https:// to connect safely." };
+  if (!h.includes(".") || /^[\d.]+$/.test(h) || h.includes(":") || /(^|\.)localhost$|\.local$|\.internal$/.test(h))
+    throw { code: "bad_request", message: "That website address doesn't look right." };
+  return (u.origin + u.pathname).replace(/\/+$/, "").replace(/\/wp-admin.*$/i, "").replace(/\/wp-login\.php.*$/i, "");
+}
+async function wpCall(site: { site_url: string; username: string; app_password: string }, path: string, init: RequestInit = {}) {
+  const authz = "Basic " + btoa(unescape(encodeURIComponent(`${site.username}:${site.app_password.replace(/\s+/g, "")}`)));
+  const headers = { Authorization: authz, Accept: "application/json", ...(init.headers || {}) } as Record<string, string>;
+  const [p, q] = path.split("?");
+  const urls = [`${site.site_url}/wp-json/wp/v2/${p}${q ? "?" + q : ""}`, `${site.site_url}/?rest_route=/wp/v2/${p}${q ? "&" + q : ""}`];
+  let last: any = null;
+  for (const url of urls) {
+    let r: Response;
+    try { r = await fetch(url, { ...init, headers, redirect: "follow", signal: AbortSignal.timeout(25000) }); }
+    catch { last = { code: "wp_down", message: "Couldn't reach your website. Check the address and try again." }; continue; }
+    const text = await r.text();
+    let j: any = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
+    if (r.ok && j !== null) return j;
+    if (j && j.code) {
+      if (r.status === 401 || j.code === "rest_not_logged_in" || j.code === "incorrect_password" || j.code === "invalid_username")
+        throw { code: "wp_auth", message: "WordPress didn't accept that username and application password. Make a new application password and try again." };
+      if (r.status === 403) throw { code: "wp_forbidden", message: "That WordPress user isn't allowed to publish posts. Use an Administrator, Editor or Author account." };
+      throw { code: "wp_error", message: "WordPress said: " + (j.message || j.code) };
+    }
+    last = { code: "wp_no_api", message: "Bolt couldn't find WordPress at that address. Make sure it's a WordPress site and its REST API isn't blocked by a security plugin." };
+  }
+  throw last;
+}
+async function wpSite(uid: string, brandId: string) {
+  const r = await db`select * from public.bolt_sites where user_id = ${uid} and brand_id = ${brandId}`;
+  if (!r[0]) throw { code: "no_site", message: "Connect this brand's website first (Brands → Your website)." };
+  return r[0];
 }
 
 // ---------- Stripe ----------
@@ -277,6 +319,72 @@ Deno.serve(async (req) => {
       const over = await useQuota(a, "ai");
       if (over) return json({ error: { code: "limit", message: over } }, 429);
       return json({ result: await findBusinesses(what, where) });
+    }
+
+    // ----- Brand websites (WordPress) -----
+    if (body.action === "site_list") {
+      const rows = await db`select brand_id, kind, site_url, username, site_name from public.bolt_sites where user_id = ${uid}`;
+      return json({ result: rows });
+    }
+    if (body.action === "site_set") {
+      const brandId = String(body.brandId || "").slice(0, 80);
+      if (!brandId) return json({ error: { code: "bad_request", message: "Pick a brand first." } }, 400);
+      if (body.remove) {
+        await db`delete from public.bolt_sites where user_id = ${uid} and brand_id = ${brandId}`;
+        return json({ ok: true });
+      }
+      const site = { site_url: wpSiteUrl(String(body.url || "")), username: String(body.username || "").trim().slice(0, 120), app_password: String(body.password || "").trim().slice(0, 120) };
+      if (!site.username || !site.app_password) return json({ error: { code: "bad_request", message: "Type your WordPress username and the application password." } }, 400);
+      const me = await wpCall(site, "users/me?context=edit");
+      const caps = me?.capabilities || {};
+      if (!caps.publish_posts) throw { code: "wp_forbidden", message: "That WordPress user isn't allowed to publish posts. Use an Administrator, Editor or Author account." };
+      let siteName = "";
+      try {
+        const r = await fetch(`${site.site_url}/wp-json`, { signal: AbortSignal.timeout(10000) });
+        siteName = String((await r.json())?.name || "").slice(0, 120);
+      } catch { /* optional */ }
+      await db`insert into public.bolt_sites(user_id, brand_id, kind, site_url, username, app_password, site_name, updated_at)
+               values (${uid}, ${brandId}, 'wordpress', ${site.site_url}, ${site.username}, ${site.app_password}, ${siteName || null}, now())
+               on conflict (user_id, brand_id) do update set site_url = excluded.site_url, username = excluded.username,
+               app_password = excluded.app_password, site_name = excluded.site_name, updated_at = now()`;
+      return json({ result: { site_url: site.site_url, username: site.username, site_name: siteName } });
+    }
+    if (body.action === "site_post") {
+      const site = await wpSite(uid, String(body.brandId || ""));
+      const status = ["publish", "future", "draft"].includes(body.status) ? body.status : "draft";
+      const post: Record<string, unknown> = {
+        title: String(body.title || "").slice(0, 200),
+        content: String(body.html || ""),
+        excerpt: String(body.excerpt || "").slice(0, 400),
+        status,
+      };
+      if (body.slug) post.slug = String(body.slug).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+      if (status === "future") {
+        const when = new Date(String(body.when || ""));
+        if (isNaN(+when) || +when < Date.now() + 60000) return json({ error: { code: "bad_request", message: "Pick a time in the future." } }, 400);
+        post.date_gmt = when.toISOString().slice(0, 19);
+      }
+      if (body.imageB64) {
+        try {
+          const bytes = Uint8Array.from(atob(String(body.imageB64)), (c) => c.charCodeAt(0));
+          const name = `${(post.slug as string) || "bolt-post"}.jpg`;
+          const media = await wpCall(site, "media", { method: "POST", headers: { "Content-Type": "image/jpeg", "Content-Disposition": `attachment; filename="${name}"` }, body: bytes });
+          if (media?.id) {
+            post.featured_media = media.id;
+            try { await wpCall(site, `media/${media.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ alt_text: post.title }) }); } catch { /* optional */ }
+          }
+        } catch (e) { console.error("featured image", e); }
+      }
+      const isUpdate = Number(body.postId) > 0;
+      const r = await wpCall(site, isUpdate ? `posts/${Number(body.postId)}` : "posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(post) });
+      return json({ result: { id: r.id, link: r.link, status: r.status, date: r.date_gmt ? r.date_gmt + "Z" : null, edit: `${site.site_url}/wp-admin/post.php?post=${r.id}&action=edit` } });
+    }
+    if (body.action === "site_unpost") {
+      const site = await wpSite(uid, String(body.brandId || ""));
+      const id = Number(body.postId);
+      if (!(id > 0)) return json({ error: { code: "bad_request", message: "Missing post." } }, 400);
+      await wpCall(site, `posts/${id}`, { method: "DELETE" });
+      return json({ ok: true });
     }
 
     if (body.action === "buffer") {
