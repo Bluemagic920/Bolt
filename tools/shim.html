@@ -9,7 +9,7 @@
 .gate .go{font:600 18px Fredoka,sans-serif;padding:13px;border-radius:999px;border:0;border-bottom:4px solid var(--hotdeep);background:var(--hot);color:var(--hotink);cursor:pointer}
 .gate .go[disabled]{opacity:.6}.gate .links{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px}
 .gate a{color:inherit;font-weight:600}.gate .msg{min-height:22px;font-size:15px;color:var(--warn)}
-.acct{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:#DCE6FF}.acct button{font:600 14px Fredoka,sans-serif;border:0;background:#fff;color:var(--blue);border-radius:999px;padding:6px 14px;cursor:pointer}.acct button:hover{background:#FFD21F;color:var(--ink)}.pl{background:var(--card)}
+.acct{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:#DCE6FF}.acct button{font:600 14px Fredoka,sans-serif;border:0;background:#fff;color:var(--blue);border-radius:999px;padding:6px 14px;cursor:pointer}.acct button:hover{background:#FFD21F;color:var(--ink)}.acct .muted{color:#fff;opacity:.92}.pl{background:var(--card)}
 </style>
 <div class="gate" id="gate" hidden>
   <form class="box" id="gateForm" autocomplete="on">
@@ -129,7 +129,9 @@ window.BOLT = (() => {
         <ol style="margin:0;padding-left:20px;display:grid;gap:4px"><li>Open <a href="https://publish.buffer.com/settings/api" target="_blank" rel="noopener">Buffer → Settings → API</a></li><li>Create a key named <b>Bolt</b> and copy it</li><li>Paste it below and save</li></ol>
         <label>Buffer API key<input type="password" id="bufKeyIn" autocomplete="off" placeholder="Paste your Buffer API key"></label>
         <button class="go" type="submit">Save</button><div class="msg" id="setMsg" role="status"></div>
-        <div class="links"><a href="#" id="setClose">Close</a><a href="#" id="setRemove">Remove key</a></div></form>`;
+        <div class="links"><a href="#" id="setClose">Close</a><a href="#" id="setRemove">Remove key</a></div>
+        <hr style="border:0;border-top:2px solid var(--line);margin:4px 0">
+        <label style="display:flex;gap:10px;align-items:flex-start;font-weight:700"><input type="checkbox" id="alertsIn" style="width:22px;height:22px;margin-top:2px;flex:none"> <span>Email me alerts<br><span class="muted" style="font-weight:500;font-size:14px">When posts are waiting for my OK, and 2 days before my free trial ends.</span></span></label></form>`;
       document.body.appendChild(m);
       const msg = m.querySelector('#setMsg'), go = m.querySelector('.go');
       const save = async key => { go.disabled = true; msg.textContent = 'Checking with Buffer…';
@@ -138,7 +140,11 @@ window.BOLT = (() => {
       m.querySelector('form').onsubmit = e => { e.preventDefault(); const k = m.querySelector('#bufKeyIn').value.trim(); if (!k) { msg.textContent = 'Paste your key first.'; return; } save(k); };
       m.querySelector('#setClose').onclick = e => { e.preventDefault(); m.hidden = true; };
       m.querySelector('#setRemove').onclick = e => { e.preventDefault(); save(''); };
+      m.querySelector('#alertsIn').onchange = async e => { const on = e.target.checked;
+        try { await api({ action: 'set_alerts', on }); if (me) me.alerts = on; msg.textContent = on ? 'Alerts are on.' : 'Alerts are off.'; }
+        catch (x) { e.target.checked = !on; msg.textContent = x.message || 'Could not save.'; } };
     }
+    m.querySelector('#alertsIn').checked = !me || me.alerts !== false;
     m.querySelector('#setMsg').textContent = me && me.buffer ? 'Buffer is connected. Paste a new key to replace it.' : '';
     m.hidden = false;
   }
