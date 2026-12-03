@@ -199,18 +199,46 @@ window.BOLT = (() => {
     } finally { go.disabled = false; }
   };
 
+  // ---- owner working inside a Done-For-You client's account ----
+  const BACK = 'bolt_owner_back';
+  function acting() { try { const b = JSON.parse(localStorage.getItem(BACK) || 'null'); return b && session && session.user.email !== b.email ? b : null; } catch { return null; } }
+  async function dfy(body) { const { data, error } = await sb.functions.invoke('bolt-dfy', { body }); if (error) { let m = error.message; try { m = (await error.context.json()).error.message || m; } catch {} throw { friendly: m, message: m }; } if (data && data.error) throw { friendly: data.error.message, message: data.error.message }; return data.result; }
+  async function actAs(uid) {
+    const r = await dfy({ action: 'act_as', uid });
+    localStorage.setItem(BACK, JSON.stringify({ email: session.user.email, access_token: session.access_token, refresh_token: session.refresh_token }));
+    const { error } = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
+    if (error) { localStorage.removeItem(BACK); throw { friendly: 'Could not open their account: ' + error.message }; }
+    location.href = location.pathname + '#create'; location.reload();
+  }
+  async function switchBack() {
+    const b = JSON.parse(localStorage.getItem(BACK) || 'null'); localStorage.removeItem(BACK);
+    await sb.auth.signOut({ scope: 'local' });
+    if (b) { const { error } = await sb.auth.setSession({ access_token: b.access_token, refresh_token: b.refresh_token }); if (error) alert('Please sign in to your own account again.'); }
+    location.href = location.pathname + '#clients'; location.reload();
+  }
+
   let started = false, onReady = null;
   async function start() {
     if (started) return; started = true;
     $g('gate').hidden = true;
     try { me = await api({ action: 'me' }); } catch { me = null; }
+    const act = acting();
+    if (act) {
+      const bar = document.createElement('div');
+      bar.style.cssText = 'position:sticky;top:0;z-index:70;background:#1B2A6B;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;font-weight:800';
+      bar.innerHTML = '<span></span><button type="button" style="background:#FFD21F;color:#1B2A6B;border:0;border-radius:999px;padding:8px 16px;font:700 15px Fredoka,Nunito,sans-serif;cursor:pointer">Switch back to my account</button>';
+      bar.querySelector('span').textContent = 'You are working in your client\u2019s account: ' + session.user.email;
+      bar.querySelector('button').onclick = switchBack;
+      document.body.prepend(bar);
+    } else if (localStorage.getItem(BACK)) localStorage.removeItem(BACK);
+    if (!(me && me.owner)) { const st = document.createElement('style'); st.textContent = 'nav a[data-v=clients]{display:none}'; document.head.appendChild(st); }
     const hdr = document.querySelector('header.top');
     if (hdr && !document.getElementById('acct')) {
       const d = document.createElement('div'); d.className = 'acct'; d.id = 'acct';
       d.innerHTML = `<span class="muted"></span><button type="button" id="setBtn">Settings</button><button type="button" id="outBtn">Sign out</button>`;
       d.querySelector('span').textContent = session.user.email;
       d.querySelector('#setBtn').onclick = openSettings;
-      d.querySelector('#outBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+      d.querySelector('#outBtn').onclick = async () => { if (acting()) return switchBack(); await sb.auth.signOut(); location.reload(); };
       hdr.appendChild(d);
     }
     // returning from Stripe checkout
@@ -271,6 +299,6 @@ window.BOLT = (() => {
     if (session) start(); else showGate('in');
   })();
 
-  return { api, sb, openSettings, ready: f => { onReady = f; if (started) f(me); }, me: () => me };
+  return { api, sb, openSettings, dfy, actAs, acting, ready: f => { onReady = f; if (started) f(me); }, me: () => me };
 })();
 </script>

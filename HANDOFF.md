@@ -29,6 +29,8 @@ supabase/functions/   server code (Deno edge functions), deployed separately
   bolt-api/           main API (signed-in user actions + hourly cron)
   bolt-review/        client approval page API + unsubscribe
   bolt-alerts/        daily alert emails (Resend)
+  bolt-dfy/           Done-For-You: client intake, owner Clients page, 'work in their account',
+                      auto-planning next month (22nd), approval link email (26th), report (1st); pg_cron every 15 min
 ```
 
 **Build after every app change:** `python3 tools/port.py` (prints `ok <size>`). `port.py` patches the source with exact string replacements and stops with an error if a target string is missing. If you change text that `port.py` looks for, update `port.py` too. Commit both `tools/studio-index.html` and the rebuilt `docs/app/index.html`.
