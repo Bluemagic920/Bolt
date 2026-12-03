@@ -280,7 +280,11 @@ Deno.serve(async (req) => {
 
     if (body.action === "me") {
       const hasBuffer = !!(await bufferKey(uid));
-      return json({ email: u.user.email, owner: a.is_owner, billing: !!a.stripe_customer, plan: a.is_owner ? "owner" : a.plan, status: a.status, trial_ends: a.trial_ends, active: active(a), usage: { ai: a.ai_posts, images: a.ai_images, limits: a.is_owner ? null : LIMITS[a.plan] || null }, buffer: hasBuffer });
+      return json({ email: u.user.email, owner: a.is_owner, billing: !!a.stripe_customer, plan: a.is_owner ? "owner" : a.plan, status: a.status, trial_ends: a.trial_ends, active: active(a), usage: { ai: a.ai_posts, images: a.ai_images, limits: a.is_owner ? null : LIMITS[a.plan] || null }, buffer: hasBuffer, alerts: a.alerts !== false });
+    }
+    if (body.action === "set_alerts") {
+      await db`update public.bolt_accounts set alerts = ${!!body.on} where user_id = ${uid}`;
+      return json({ ok: true, alerts: !!body.on });
     }
     if (body.action === "set_buffer_key") {
       const key = String(body.key || "").trim();
