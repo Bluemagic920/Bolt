@@ -6,48 +6,82 @@ function fitText(ctx,text,font,maxW,maxH,start,min){let s=start;for(;s>=min;s-=4
 const ease=t=>1-Math.pow(1-Math.max(0,Math.min(1,t)),3);
 function coverDraw(ctx,img,w,h,zoom,dx=0){const r=Math.max(w/img.width,h/img.height)*zoom;const iw=img.width*r,ih=img.height*r;ctx.drawImage(img,(w-iw)/2+dx,(h-ih)/2,iw,ih)}
 
-/* ---------- original background music, composed live with Web Audio (no samples, no copyright) ---------- */
+/* ---------- original background music + sound effects, composed live with Web Audio (no samples, no copyright) ---------- */
 const TRACKS={
-  upbeat:{name:'Upbeat',bpm:118,key:57,prog:[[0,4,7],[ -3,0,4],[5,9,12],[7,11,14]],drums:'x...x...x...x...|..x...x...x...x.|x.x.x.x.x.x.x.x.',bass:[0,0,-3,-3,5,5,7,7],lead:[12,14,16,19,16,14,12,7]},
-  chill:{name:'Chill',bpm:84,key:52,prog:[[0,3,7,10],[5,8,12,15],[-2,2,5,9],[3,7,10,14]],drums:'x.......x.......|....x.......x...|..x...x...x...x.',bass:[0,0,5,5,-2,-2,3,3],lead:[15,14,12,10,12,14,15,19]},
-  bright:{name:'Bright pop',bpm:126,key:60,prog:[[0,4,7],[7,11,14],[9,12,16],[5,9,12]],drums:'x...x...x...x...|....x.......x...|x.x.x.x.x.x.x.x.',bass:[0,0,7,7,9,9,5,5],lead:[19,16,14,12,14,16,19,24]},
-  calm:{name:'Calm piano',bpm:72,key:55,prog:[[0,4,7,11],[-3,0,4,7],[5,9,12,16],[7,11,14,17]],drums:'',bass:[0,-3,5,7],lead:[16,14,12,11,12,14,16,19]}
+  upbeat:{name:'Upbeat',bpm:118,key:57,prog:[[0,4,7],[-3,0,4],[5,9,12],[7,11,14]],drums:'x...x...x...x...|..x...x...x...x.|x.x.x.x.x.x.x.x.',bass:[0,0,-3,-3,5,5,7,7],lead:[12,14,16,19,16,14,12,7],pad:'sawtooth',padVol:0.045,cut:1800},
+  bright:{name:'Bright pop',bpm:126,key:60,prog:[[0,4,7],[7,11,14],[9,12,16],[5,9,12]],drums:'x...x...x...x...|....x.......x...|x.x.x.x.x.x.x.x.',bass:[0,0,7,7,9,9,5,5],lead:[19,16,14,12,14,16,19,24],leadWave:'square',pad:'sawtooth',padVol:0.045,cut:1800},
+  chill:{name:'Chill',bpm:84,key:52,prog:[[0,3,7,10],[5,8,12,15],[-2,2,5,9],[3,7,10,14]],drums:'x.......x.......|....x.......x...|..x...x...x...x.',bass:[0,0,5,5,-2,-2,3,3],lead:[15,14,12,10,12,14,15,19],pad:'sawtooth',padVol:0.045,cut:900,verb:0.25},
+  elegant:{name:'Elegant piano',bpm:66,key:62,prog:[[0,4,7,11,14],[-3,0,4,7,11],[5,9,12,16,19],[7,11,14,17,21]],drums:'',bass:[0,-3,5,7],arp:true,pad:'sawtooth',padVol:0.018,cut:700,verb:0.55,strings:true,gain:2.1},
+  lounge:{name:'Luxury lounge',bpm:88,key:53,prog:[[0,4,7,11,14],[2,5,9,12,16],[7,11,14,17,21],[0,4,9,11,14]],drums:'x.......x.......|....x.......x...|x..x..x.x..x..x.',brush:true,bass:[0,4,7,9,2,5,9,7,7,11,14,12,0,4,7,4],walk:true,rhodes:true,pad:'triangle',padVol:0,cut:1200,verb:0.35,gain:1.6},
+  calm:{name:'Calm piano',bpm:72,key:55,prog:[[0,4,7,11],[-3,0,4,7],[5,9,12,16],[7,11,14,17]],drums:'',bass:[0,-3,5,7],lead:[16,14,12,11,12,14,16,19],calm:true,pad:'triangle',padVol:0.09,cut:1800,verb:0.4}
 };
-function startMusic(kind,secs){
-  const tr=TRACKS[kind];if(!tr)return null;
+async function startMusic(kind,secs,voice,sfx){
+  const tr=TRACKS[kind];if(!tr&&!voice&&!sfx)return null;
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
-  const ac=new AC();const dest=ac.createMediaStreamDestination();
-  const master=ac.createGain();master.gain.value=0.0001;master.connect(dest);
-  const comp=ac.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=4;comp.connect(master);
-  const t0=ac.currentTime+0.12,end=t0+secs;
-  master.gain.setValueAtTime(0.0001,t0);master.gain.exponentialRampToValueAtTime(0.9,t0+0.6);
-  master.gain.setValueAtTime(0.9,end-1.4);master.gain.exponentialRampToValueAtTime(0.0001,end);
+  const ac=new AC();try{await ac.resume()}catch{}
+  const dest=ac.createMediaStreamDestination();
+  const out={track:dest.stream.getAudioTracks()[0],stop:()=>{try{ac.close()}catch{}},ac};
+  const t0=ac.currentTime+0.15,end=t0+secs;
+  // room echo for the elegant styles: generated impulse response
+  const verb=ac.createConvolver();{const len=ac.sampleRate*2.6,ir=ac.createBuffer(2,len,ac.sampleRate);for(let c=0;c<2;c++){const d=ir.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2)}verb.buffer=ir}
+  const verbOut=ac.createGain();verbOut.gain.value=1;verb.connect(verbOut);verbOut.connect(dest);
+  const noiseBuf=(()=>{const b=ac.createBuffer(1,ac.sampleRate*1.2,ac.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b})();
   const hz=n=>440*Math.pow(2,(n-69)/12);
+  // voiceover: Gemini returns raw 16-bit PCM or a WAV file
+  let voiceDur=0;
+  if(voice&&voice.b64){try{const raw=atob(voice.b64);let buf;
+      if(/wav/i.test(voice.mime||'')||raw.slice(0,4)==='RIFF'){const u=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)u[i]=raw.charCodeAt(i);buf=await ac.decodeAudioData(u.buffer)}
+      else{const n=raw.length>>1;buf=ac.createBuffer(1,n,voice.rate||24000);const ch=buf.getChannelData(0);for(let i=0;i<n;i++){let v=raw.charCodeAt(2*i)|(raw.charCodeAt(2*i+1)<<8);if(v>32767)v-=65536;ch[i]=v/32768}}
+      const src=ac.createBufferSource();src.buffer=buf;const room=secs-1.0;const rate=Math.min(1.3,Math.max(1,buf.duration/room));src.playbackRate.value=rate;voiceDur=buf.duration/rate;
+      const vg=ac.createGain();vg.gain.value=1.5;src.connect(vg);vg.connect(dest);src.start(t0+0.25)}catch(e){console.warn('voice',e)}}
+  // sound effects: chime at the start, soft whoosh at each scene change, sparkle on the end card
+  if(sfx){const fx=ac.createGain();fx.gain.value=0.5;fx.connect(dest);const fxv=ac.createGain();fxv.gain.value=0.35;fx.connect(fxv);fxv.connect(verb);
+    const bell=(n,at,vol)=>{[1,2.01,3.02,4.2].forEach((m,j)=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=hz(n)*m;const v=vol/(j*1.6+1);g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(v,at+0.01);g.gain.exponentialRampToValueAtTime(0.0001,at+1.6/(j*0.6+1));o.connect(g);g.connect(fx);o.start(at);o.stop(at+1.8)})};
+    const whoosh=at=>{const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseBuf;f.type='bandpass';f.Q.value=0.8;f.frequency.setValueAtTime(300,at-0.35);f.frequency.exponentialRampToValueAtTime(3500,at+0.05);g.gain.setValueAtTime(0.0001,at-0.35);g.gain.exponentialRampToValueAtTime(0.35,at-0.02);g.gain.exponentialRampToValueAtTime(0.0001,at+0.3);s.connect(f);f.connect(g);g.connect(fx);s.start(at-0.35);s.stop(at+0.35)};
+    bell(84,t0+0.2,0.22);bell(88,t0+0.32,0.14);
+    [3,5,7,9].forEach(x=>{if(x<secs)whoosh(t0+x)});
+    if(secs>9.2)[96,100,103,108].forEach((n,i)=>bell(n,t0+9.15+i*0.09,0.1))}
+  if(!tr)return out;
+  const master=ac.createGain();master.connect(dest);
+  const send=ac.createGain();send.gain.value=tr.verb||0;master.connect(send);send.connect(verb);
+  const comp=ac.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=4;comp.connect(master);
+  const lvl=(voice?0.3:0.85)*(tr.gain||1);
+  master.gain.setValueAtTime(0.0001,t0);master.gain.exponentialRampToValueAtTime(lvl,t0+(tr.verb>0.4?1.2:0.6));
+  if(voiceDur){master.gain.setValueAtTime(lvl,t0+0.25+voiceDur);master.gain.linearRampToValueAtTime(0.85*(tr.gain||1),t0+0.25+voiceDur+0.6)}
+  master.gain.setValueAtTime(voiceDur?0.85*(tr.gain||1):lvl,end-1.5);master.gain.exponentialRampToValueAtTime(0.0001,end);
   const beat=60/tr.bpm,step=beat/4,bar=beat*4;
-  const noiseBuf=(()=>{const b=ac.createBuffer(1,ac.sampleRate*0.5,ac.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b})();
-  function tone(n,at,dur,type,vol,cut){const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type=type;o.frequency.value=hz(n);f.type='lowpass';f.frequency.value=cut||3000;g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(vol,at+0.02);g.gain.exponentialRampToValueAtTime(0.0001,at+dur);o.connect(f);f.connect(g);g.connect(comp);o.start(at);o.stop(at+dur+0.05)}
-  function kick(at){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(140,at);o.frequency.exponentialRampToValueAtTime(42,at+0.18);g.gain.setValueAtTime(0.9,at);g.gain.exponentialRampToValueAtTime(0.0001,at+0.3);o.connect(g);g.connect(comp);o.start(at);o.stop(at+0.32)}
+  function tone(n,at,dur,type,vol,cut,att=0.02){const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type=type;o.frequency.value=hz(n);f.type='lowpass';f.frequency.value=cut||3000;g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(vol,at+att);g.gain.exponentialRampToValueAtTime(0.0001,at+dur);o.connect(f);f.connect(g);g.connect(comp);o.start(at);o.stop(at+dur+0.05)}
+  function piano(n,at,vol){tone(n,at,2.2,'triangle',vol,2600,0.005);tone(n+12,at,1.0,'sine',vol*0.35,4000,0.005)}
+  function rhodes(n,at,dur,vol){const o=ac.createOscillator(),m=ac.createOscillator(),mg=ac.createGain(),g=ac.createGain();o.type='sine';o.frequency.value=hz(n);m.frequency.value=hz(n)*2;mg.gain.value=hz(n)*0.6;m.connect(mg);mg.connect(o.frequency);g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(vol,at+0.01);g.gain.exponentialRampToValueAtTime(0.0001,at+dur);o.connect(g);g.connect(comp);o.start(at);m.start(at);o.stop(at+dur+0.05);m.stop(at+dur+0.05)}
+  function kick(at,v=0.9){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(140,at);o.frequency.exponentialRampToValueAtTime(42,at+0.18);g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(0.0001,at+0.3);o.connect(g);g.connect(comp);o.start(at);o.stop(at+0.32)}
   function noise(at,dur,vol,hp){const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseBuf;f.type='highpass';f.frequency.value=hp;g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(0.0001,at+dur);s.connect(f);f.connect(g);g.connect(comp);s.start(at);s.stop(at+dur+0.02)}
+  function strings(ch,at,dur){ch.slice(0,3).forEach(i=>{[-6,6].forEach(det=>{const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type='sawtooth';o.frequency.value=hz(tr.key+i);o.detune.value=det;f.type='lowpass';f.frequency.value=900;g.gain.setValueAtTime(0.0001,at);g.gain.linearRampToValueAtTime(0.022,at+dur*0.45);g.gain.linearRampToValueAtTime(0.0001,at+dur);o.connect(f);f.connect(g);g.connect(comp);o.start(at);o.stop(at+dur+0.05)})})}
   const lanes=tr.drums?tr.drums.split('|'):[];
   for(let b=0;t0+b*bar<end;b++){
     const bt=t0+b*bar,ch=tr.prog[b%tr.prog.length];
-    ch.forEach(i=>tone(tr.key+i,bt,bar*0.98,kind==='calm'?'triangle':'sawtooth',kind==='calm'?0.09:0.045,kind==='chill'?900:1800));
+    if(tr.padVol)ch.slice(0,4).forEach(i=>tone(tr.key+i,bt,bar*0.98,tr.pad,tr.padVol,tr.cut,tr.verb>0.4?0.5:0.02));
+    if(tr.strings)strings(ch,bt,bar*1.05);
+    if(tr.rhodes){[0,6,10].forEach(q=>{const at=bt+q*step;if(at<end)ch.slice(0,4).forEach(i=>rhodes(tr.key+i,at,q?step*3:beat*1.4,0.05))})}
     for(let q=0;q<16;q++){const at=bt+q*step;if(at>=end)break;
-      if(lanes[0]&&lanes[0][q]==='x')kick(at);
-      if(lanes[1]&&lanes[1][q]==='x')noise(at,0.18,0.35,1200);
-      if(lanes[2]&&lanes[2][q]==='x')noise(at,0.05,0.12,7000);
-      if(q%2===0){const bn=tr.bass[(b*8+q/2)%tr.bass.length];if(q%4===0)tone(tr.key-12+bn,at,step*1.8,'triangle',0.32,600)}
-      if(kind!=='calm'&&b%2===1&&q%2===0){tone(tr.key+tr.lead[(q/2)%tr.lead.length],at,step*1.6,kind==='bright'?'square':'triangle',0.06,2600)}
-      if(kind==='calm'&&q%4===0)tone(tr.key+tr.lead[(b*4+q/4)%tr.lead.length],at,beat*1.5,'sine',0.12,2400)}
+      if(lanes[0]&&lanes[0][q]==='x')kick(at,tr.brush?0.5:0.9);
+      if(lanes[1]&&lanes[1][q]==='x')noise(at,tr.brush?0.22:0.18,tr.brush?0.16:0.35,tr.brush?2500:1200);
+      if(lanes[2]&&lanes[2][q]==='x')noise(at,tr.brush?0.09:0.05,tr.brush?0.05:0.12,tr.brush?5000:7000);
+      if(tr.walk){if(q%4===0)tone(tr.key-12+tr.bass[(b*4+q/4)%tr.bass.length],at,beat*0.9,'triangle',0.3,500)}
+      else if(q%4===0&&q%2===0){const bn=tr.bass[(b*8+q/2)%tr.bass.length];tone(tr.key-12+bn,at,tr.arp?bar*0.9:step*1.8,tr.arp?'sine':'triangle',tr.arp?0.18:0.32,600);if(tr.arp)q+=15}
+    }
+    if(tr.arp){const notes=[...ch,ch[1]+12,ch[2]+12];for(let i=0;i<8;i++){const at=bt+i*beat/2;if(at<end)piano(tr.key+notes[i%notes.length],at,0.11)}}
+    if(tr.lead&&!tr.calm&&b%2===1)for(let q=0;q<16;q+=2){const at=bt+q*step;if(at<end)tone(tr.key+tr.lead[(q/2)%tr.lead.length],at,step*1.6,tr.leadWave||'triangle',0.06,2600)}
+    if(tr.calm)for(let q=0;q<16;q+=4){const at=bt+q*step;if(at<end)piano(tr.key+tr.lead[(b*4+q/4)%tr.lead.length],at,0.12)}
   }
-  return {track:dest.stream.getAudioTracks()[0],stop:()=>{try{ac.close()}catch{}},ac};
+  return out;
 }
 async function videoScript(b,p){
   const r=await ask(`${brief(b)}\n\nTurn this social post into a 12-second vertical video script with on-screen text only (no voiceover).\nPOST: ${String(p.caption||'').slice(0,900)}\nHEADLINE: ${(p.graphic&&p.graphic.headline)||''}\n\nReply with JSON: {"hook":"scroll-stopping opener, max 6 words","lines":["3 short punchy lines, max 7 words each, that deliver the message"],"cta":"call to action, max 4 words","site":"short website address to show, or ''"}`);
   return {hook:String(r.hook||p.graphic?.headline||b.name).slice(0,60),lines:(Array.isArray(r.lines)?r.lines:[]).slice(0,3).map(x=>String(x).slice(0,70)),cta:String(r.cta||'Learn more').slice(0,30),site:String(r.site||(b.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'')).slice(0,40)};
 }
 async function makeVideo(b,p,onStep,opts={}){
-  const mime=vidMime(opts.music&&opts.music!=='none');if(!mime)throw {message:'This browser can’t record video. Use Chrome or Edge on a computer.'};
+  const wantVoice=opts.voice&&opts.voice!=='none'&&window.BOLT&&BOLT.api;
+  const mime=vidMime((opts.music&&opts.music!=='none')||wantVoice||opts.sfx);if(!mime)throw {message:'This browser can’t record video. Use Chrome or Edge on a computer.'};
   onStep('Writing the video script…');const sc=await videoScript(b,p);
   onStep('Getting your photos and fonts ready…');
   const C=pal(b);const hf=fontOk(b.fonts?.heading)?b.fonts.heading:'Space Grotesk',bf=fontOk(b.fonts?.body)?b.fonts.body:'Inter';await fontsReady(hf,bf);
@@ -75,8 +109,9 @@ async function makeVideo(b,p,onStep,opts={}){
     bar(t);
   }
   frame(0);
+  let voice=null;if(wantVoice){onStep('Recording the voiceover…');try{voice=await BOLT.api({action:'tts',voice:opts.voice,text:[sc.hook,(sc.lines||[])[0],(sc.lines||[])[1],sc.cta].filter(Boolean).join('. ').replace(/([.!?])\./g,'$1')})}catch(e){onStep((e.friendly||e.message||'Voiceover failed')+' Making it with music only…');await new Promise(r=>setTimeout(r,1800))}}
   onStep('Recording the video… keep this tab open (12 seconds)');
-  const stream=cv.captureStream(VID.fps);const mus=opts.music&&opts.music!=='none'?startMusic(opts.music,T):null;if(mus){try{await mus.ac.resume()}catch{}stream.addTrack(mus.track)}
+  const stream=cv.captureStream(VID.fps);const mus=(opts.music&&opts.music!=='none')||voice||opts.sfx?await startMusic(opts.music,T,voice,opts.sfx):null;if(mus)stream.addTrack(mus.track);
   const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6_000_000,audioBitsPerSecond:128000});const parts=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
   const done=new Promise(r=>rec.onstop=r);rec.start(500);const t0=performance.now();
   await new Promise(res=>{const tick=()=>{const t=(performance.now()-t0)/1000;frame(Math.min(t,T));if(t<T)requestAnimationFrame(tick);else res()};requestAnimationFrame(tick)});
@@ -108,10 +143,12 @@ function openVideo(p,b){
   box.innerHTML=`<div class="box" style="width:min(520px,100%)"><div class="row" style="justify-content:space-between"><h2>Short video</h2><button class="btn sm" id="vX">Close</button></div>
   <p class="muted" style="margin:0">A 12-second vertical video (Reels, TikTok, Shorts) made from this post, with your photos, colors and logo. Pick background music made just for your video, or none if you’d rather add a trending sound in the app when you post.</p>
   <label class="small" style="display:grid;gap:4px;font-weight:800">Music<select id="vMus">${Object.entries(TRACKS).map(([k,t])=>`<option value="${k}" ${k===(p.videoMusic||'upbeat')?'selected':''}>${t.name}</option>`).join('')}<option value="none" ${p.videoMusic==='none'?'selected':''}>No music</option></select></label>
+  ${window.BOLT&&BOLT.api?`<label class="small" style="display:grid;gap:4px;font-weight:800">Voiceover<select id="vVoice">${[['none','No voice'],['Puck','Upbeat'],['Aoede','Warm'],['Kore','Confident'],['Charon','Deep'],['Leda','Bright'],['Fenrir','Excited']].map(([k,l])=>`<option value="${k}" ${k===(p.videoVoice||'none')?'selected':''}>${l}</option>`).join('')}</select><span class="muted" style="font-weight:500">An AI voice reads your video’s words. Uses 1 AI request.</span></label>`:''}
+  <label class="small" style="display:flex;gap:8px;align-items:center;font-weight:800"><input type="checkbox" id="vSfx" ${p.videoSfx===false?'':'checked'} style="width:20px;height:20px"> Sound effects <span class="muted" style="font-weight:500">(soft chime, whooshes between scenes, sparkle on the logo)</span></label>
   <div id="vStage" style="display:grid;gap:10px"><button class="go" id="vMake">Make the video</button></div><div class="msg" id="vMsg" role="status"></div></div>`;
   document.body.appendChild(box);const msg=box.querySelector('#vMsg'),stage=box.querySelector('#vStage');
   box.querySelector('#vX').onclick=()=>box.remove();
-  const make=async()=>{const music=box.querySelector('#vMus').value;p.videoMusic=music;stage.innerHTML='';msg.textContent='';const v=await makeVideo(b,p,t=>msg.textContent=t,{music}).catch(e=>{msg.textContent=e.message||sampleMsg(e);return null});if(!v){stage.innerHTML='<button class="go" id="vMake">Try again</button>';stage.querySelector('#vMake').onclick=make;return}
+  const make=async()=>{const music=box.querySelector('#vMus').value;p.videoMusic=music;const voice=box.querySelector('#vVoice')?box.querySelector('#vVoice').value:'none';p.videoVoice=voice;const sfx=box.querySelector('#vSfx').checked;p.videoSfx=sfx;stage.innerHTML='';msg.textContent='';const v=await makeVideo(b,p,t=>msg.textContent=t,{music,voice,sfx}).catch(e=>{msg.textContent=e.message||sampleMsg(e);return null});if(!v){stage.innerHTML='<button class="go" id="vMake">Try again</button>';stage.querySelector('#vMake').onclick=make;return}
     const url=URL.createObjectURL(v.blob);msg.textContent=v.ext==='mp4'?'Done!':'Done! (This browser saves .webm; for the best upload, use Chrome or Edge.)';
     stage.innerHTML=`<video src="${url}" controls playsinline style="width:100%;max-height:60vh;border-radius:14px;background:#000"></video>
     <div class="row"><button class="go" id="vDl">Download video</button><button class="btn" id="vAgain">Make another version</button></div>
