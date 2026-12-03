@@ -138,13 +138,17 @@ label{display:grid;gap:4px;font-size:14px;font-weight:800}
 @media(max-width:600px){.tiles{grid-template-columns:minmax(0,1fr)}.steps,.choice,.f2{grid-template-columns:minmax(0,1fr)}.cal{grid-template-columns:minmax(0,1fr)}.cal .dh,.day.empty{display:none}.day{min-height:0}.colors{grid-template-columns:repeat(3,minmax(0,1fr))}.brandsel{max-width:150px}.hello{padding:12px}}
 @media(prefers-reduced-motion:reduce){.bar i,.tile,.btn{transition:none}.bob{animation:none}}
 .pc .cl{font-size:11px;font-weight:800;border-radius:999px;padding:1px 6px;white-space:nowrap}.pc .cl.ok{background:#D8F7EC;color:#0F8A63}.pc .cl.ch{background:#FFF0C7;color:#B45F00}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}.kpi{background:#EAF2FF;border-radius:16px;padding:12px 14px;display:grid}.kpi b{font:600 28px Fredoka,Nunito,sans-serif;color:#2F5BFF}.kpi span{font-size:14px;font-weight:700}
+.tops{display:grid;gap:10px}.top{display:flex;gap:12px;align-items:flex-start;border:2px solid #D3E1FB;border-radius:16px;padding:10px}.top img{width:72px;height:72px;object-fit:cover;border-radius:12px;flex:none}.top p{margin:4px 0}.tips{margin:6px 0;padding-left:20px;display:grid;gap:4px}
+@media print{header,nav,.noprint,#askBtn,.askw,#toast{display:none!important}body{background:#fff}.report{border:0!important;box-shadow:none!important}}
+.evs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}.ev{display:grid;gap:4px;border:2px solid #D3E1FB;border-radius:16px;padding:10px 12px;background:#fff}.ev.local{border-color:#FFD21F;background:#FFFBEA}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="logo"><svg width="34" height="34" viewBox="0 0 200 200" role="img" aria-label="Bolt logo"><rect x="4" y="4" width="192" height="192" rx="46" fill="#ffd21f"/><path fill="#0b1b3a" fill-rule="evenodd" d="M46 28H114C142 28 156 44 156 66C156 82 148 92 135 97C152 102 162 115 162 134C162 158 145 172 116 172H46ZM80 56V86H108C119 86 124 80 124 71C124 62 119 56 108 56ZM80 112V144H112C124 144 129 137 129 128C129 119 124 112 112 112Z"/><path d="M118 8 L74 104 H102 L84 192 L136 92 H108 L130 8 Z" fill="#ffd21f"/></svg><span class="wm">Bolt</span><span class="by">by Zeus One</span></div>
   <select id="brandSel" class="brandsel" aria-label="Brand"></select>
-  <nav><a href="#create" data-v="create">Create</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#leads" data-v="leads">Find clients</a><a href="#brands" data-v="brands">Brands</a></nav>
+  <nav><a href="#create" data-v="create">Create</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#results" data-v="results">Results</a><a href="#leads" data-v="leads">Find clients</a><a href="#brands" data-v="brands">Brands</a></nav>
 </header>
 <main id="app"><p class="muted">Loading…</p></main>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
@@ -812,7 +816,7 @@ Audience: ${(b.audience||[]).join('; ')}
 Offers: ${(b.offers||[]).join('; ')}
 Products: ${(b.products||[]).map(p=>p.name+(p.price?' ('+p.price+')':'')+(p.pitch?' – '+p.pitch:'')).join('; ')||'n/a'}
 What makes them different: ${(b.usps||[]).join('; ')}
-Calls to action: ${(b.ctas||[]).join('; ')}
+Calls to action: ${(b.ctas||[]).join('; ')}${b.learned?'\nWHAT HAS WORKED BEST FOR THIS BRAND LATELY (lean into it): '+b.learned:''}
 SEO keywords: ${(b.keywords||[]).join(', ')}
 Content themes: ${(b.pillars||[]).join('; ')}
 Avoid: ${(b.donts||[]).join('; ')}
@@ -842,6 +846,7 @@ function refresh(){
   app.dataset.v=S.view;app.dataset.bid=brand()?.id||'';
   if(S.onboard||!S.brands.length)return viewOnboard(app);
   if(S.view==='calendar')return viewCal(app);
+  if(S.view==='results')return viewResults(app);
   if(S.view==='brands')return viewBrands(app);
   if(S.view==='leads')return viewLeads(app);
   viewCreate(app);
@@ -902,7 +907,7 @@ function renderIdeas(){
   el.innerHTML=`<div class="card" style="display:grid;gap:12px;margin-top:18px"><div class="row" style="justify-content:space-between"><h2>Today’s ideas</h2>${doc?'':'<button class="btn" id="getIdeas">Get today’s ideas</button>'}</div>
   ${doc?`<div class="ideas">${(doc.items||[]).map((x,i)=>`<div class="idea"><span class="plat">${esc(TOOLS[x.tool]?.[0]||'Idea')}</span><b>${esc(x.title)}</b><span class="small muted">${esc(x.why)}</span><div><button class="btn sm" data-idea="${i}">Make it</button></div></div>`).join('')}</div>`:`<p class="muted small" style="margin:0" id="ideaNote">Fresh post, ad and email ideas for ${esc(b.name)}, tuned to this week. New ones every day.</p>`}</div>`;
   $('#getIdeas')&&($('#getIdeas').onclick=async e=>{e.target.disabled=true;$('#ideaNote').textContent='Thinking up ideas…';
-    try{const d=new Date();const r=await ask(`${brief(b)}\n\nTODAY: ${d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}.\nSuggest 5 fresh marketing ideas for this brand for today and this week: mostly social posts, plus one ad, one email or one blog topic. Use holidays or seasonal moments in the next 3 weeks only when they fit the brand.\nReply with only a JSON array of {"title":"short idea name","tool":"social|ads|email|blog","topic":"one-sentence brief for the writer","why":"why it works, under 15 words"}`,{modelTier:'quick',cache:false});
+    try{const d=new Date();const r=await ask(`${brief(b)}\n\nTODAY: ${d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}.\nSuggest 5 fresh marketing ideas for this brand for today and this week: mostly social posts, plus one ad, one email or one blog topic. Use holidays or seasonal moments in the next 3 weeks only when they fit the brand.${(()=>{const w=datesWorthUsing(b,ymd(d),ymd(new Date(d.getTime()+21*864e5)));return w.length?' Coming up: '+w.map(e=>e.date+' '+e.name).join('; ')+'.':''})()}\nReply with only a JSON array of {"title":"short idea name","tool":"social|ads|email|blog","topic":"one-sentence brief for the writer","why":"why it works, under 15 words"}`,{modelTier:'quick',cache:false});
       const items=(Array.isArray(r)?r:[]).slice(0,6).filter(x=>x&&x.title).map(x=>({title:String(x.title),tool:TOOLS[x.tool]?x.tool:'social',topic:String(x.topic||x.title),why:String(x.why||'')}));
       await put('ideas',{id:b.id+'_'+today,brandId:b.id,date:today,items,createdAt:Date.now()});
       for(const old of S.ideas.filter(i=>i.brandId===b.id&&i.date<today))del('ideas',old.id);
@@ -1034,6 +1039,48 @@ function md2html(md){
     if(m=l.match(/^\d+[.)]\s+(.*)$/)){if(para.length||(list&&list.t!=='ol'))flush();list=list||{t:'ol',items:[]};list.items.push(m[1]);continue}
     if(list)flush();para.push(l)}
   flush();return out.join('\n');
+}
+
+
+/* ---------- email list + series sending ---------- */
+async function listLoad(b,force){if(!force&&S.list&&S.list.b===b.id)return S.list;const r=await BOLT.api({action:'contacts_list',brandId:b.id});S.list={b:b.id,...r};return S.list}
+function parseContacts(t){const out=[];for(const line of String(t||'').split(/\r?\n/)){const m=line.match(/[^\s<>,;"']+@[^\s<>,;"']+\.[a-z]{2,}/i);if(!m)continue;const name=line.replace(m[0],'').replace(/[<>,;"\t]+/g,' ').replace(/\s+/g,' ').trim();out.push({email:m[0].toLowerCase(),name:/^(email|name)$/i.test(name)?'':name})}return out}
+function renderList(b){
+  const box=$('#listBox');if(!box)return;
+  if(!isWeb()){box.innerHTML='<p class="small muted" style="margin:0">Email lists work in Bolt at bolt.profitharborai.com/app.</p>';return}
+  if(!S.list||S.list.b!==b.id){box.innerHTML='<p class="small muted" style="margin:0">Loading…</p>';listLoad(b).then(()=>renderList(b)).catch(e=>box.innerHTML=`<p class="small warn" style="margin:0">${esc(e.friendly||e.message)}</p>`);return}
+  const L=S.list,act=L.contacts.filter(c=>!c.unsubscribed_at),uns=L.contacts.length-act.length;
+  box.innerHTML=`<p class="small" style="margin:0">${act.length.toLocaleString()} subscriber${act.length===1?'':'s'}${uns?` · ${uns} unsubscribed`:''}. Make an email series in Create → Emails, then tap “Send to my email list”.</p>
+  <details><summary class="small"><b>Add people</b></summary><div style="display:grid;gap:8px;margin-top:8px"><label class="small">Paste one per line: name and email, or just the email. You can also paste straight from a spreadsheet.<textarea id="lsPaste" rows="5" placeholder="Maria Lopez, maria@example.com&#10;sam@example.com"></textarea></label>
+   <label class="small"><input type="file" id="lsFile" accept=".csv,.txt"> Or upload a CSV file</label>
+   <label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="lsOk" style="width:auto;margin-top:4px"> <span>These people gave ${esc(b.name)} permission to email them, for example by signing up or buying. Bought or scraped lists aren’t allowed and get accounts closed.</span></label>
+   <div class="row"><button class="btn go sm" id="lsAdd">Add to list</button><span class="small muted" id="lsMsg" role="status"></span></div></div></details>
+  ${L.contacts.length?`<details><summary class="small"><b>See everyone</b></summary><div style="max-height:260px;overflow:auto;margin-top:8px"><table class="small" style="width:100%;border-collapse:collapse">${L.contacts.slice(0,500).map(c=>`<tr style="border-top:1px solid #D3E1FB"><td style="padding:4px">${esc(c.name||'')}</td><td>${esc(c.email)}</td><td>${c.unsubscribed_at?'<span class="muted">unsubscribed</span>':''}</td><td><button class="btn sm" data-lsrm="${esc(c.id)}" aria-label="Remove ${esc(c.email)}">Remove</button></td></tr>`).join('')}</table></div></details>`:''}
+  ${L.series.length?`<div style="display:grid;gap:8px"><b class="small">Email series</b>${L.series.map(s=>`<div class="card" style="padding:10px 12px;display:grid;gap:4px"><div class="row" style="justify-content:space-between"><b>${esc(s.name)}</b><span class="small ${s.status==='active'?'okc':'muted'}">${{active:'Sending',paused:'Paused',stopped:'Stopped'}[s.status]||esc(s.status)}</span></div><span class="small muted">${s.steps} emails · ${s.members} people · ${s.sent} sent${s.failed?` · <span class="warn">${s.failed} failed</span>`:''}</span>${s.status==='stopped'?'':`<div class="row">${s.status==='active'?`<button class="btn sm" data-sr="series_pause" data-id="${esc(s.id)}">Pause</button>`:`<button class="btn sm" data-sr="series_resume" data-id="${esc(s.id)}">Resume</button>`}<button class="btn sm" data-sr="series_stop" data-id="${esc(s.id)}">Stop for good</button></div>`}</div>`).join('')}</div>`:''}`;
+  $('#lsFile').onchange=async e=>{const f=e.target.files[0];if(f)$('#lsPaste').value=await f.text()};
+  $('#lsAdd').onclick=async e=>{const list=parseContacts($('#lsPaste').value);if(!list.length){$('#lsMsg').textContent='No email addresses found.';return}if(!$('#lsOk').checked){$('#lsMsg').textContent='Tick the permission box first.';return}
+    e.target.disabled=true;$('#lsMsg').textContent=`Adding ${list.length}…`;try{const r=await BOLT.api({action:'contacts_add',brandId:b.id,contacts:list,consent:true});await listLoad(b,true);S.openList=true;renderList(b);toast(`Added ${r.added}${r.skipped?` (${r.skipped} were already on the list)`:''}`)}catch(x){$('#lsMsg').textContent=x.friendly||x.message;e.target.disabled=false}};
+  box.querySelectorAll('[data-lsrm]').forEach(x=>x.onclick=async()=>{if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again';return}try{await BOLT.api({action:'contacts_remove',brandId:b.id,ids:[x.dataset.lsrm]});await listLoad(b,true);renderList(b)}catch(e){toast(e.friendly||e.message)}});
+  box.querySelectorAll('[data-sr]').forEach(x=>x.onclick=async()=>{if(x.dataset.sr==='series_stop'&&!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to stop';return}try{await BOLT.api({action:x.dataset.sr,brandId:b.id,id:x.dataset.id});await listLoad(b,true);renderList(b)}catch(e){toast(e.friendly||e.message)}});
+}
+async function openSendSeries(b,d){
+  if(!isWeb())return toast('Sending emails works in Bolt at bolt.profitharborai.com/app.');
+  const sh=$('#sheet');sh.innerHTML='<p>Loading…</p>';$('#modal').classList.add('open');
+  let L;try{L=await listLoad(b,true)}catch(e){sh.innerHTML=`<p class="warn">${esc(e.friendly||e.message)}</p>`;return}
+  const n=L.contacts.filter(c=>!c.unsubscribed_at).length,me=(BOLT.me&&BOLT.me()||{}).email||'';const em=d.emails||[];
+  sh.innerHTML=`<div style="display:grid;gap:12px;grid-column:1/-1;max-width:600px"><div class="row" style="justify-content:space-between"><h2>Send “${esc(d.name||'Email series')}”</h2><button class="btn sm" id="ssClose">Close</button></div>
+  <p style="margin:0">${n?`Bolt sends email 1 to your <b>${n.toLocaleString()} subscriber${n===1?'':'s'}</b> within the hour, then each next email on its day (${em.map(m=>'day '+(m.sendDay||0)).join(', ')}).`:'<b>Your email list is empty.</b> Add people in Brands → Email list first.'}</p>
+  <div class="f2"><label>From name<input id="ssFrom" value="${esc(b.fromName||b.name)}"></label><label>Replies go to<input id="ssReply" type="email" value="${esc(b.replyTo||me)}"></label></div>
+  <label>Business mailing address <span class="muted" style="font-weight:400">(required by law in marketing emails)</span><input id="ssAddr" value="${esc(b.address||'')}" placeholder="123 Main St, Phoenix, AZ 85001"></label>
+  <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ssJoin" checked style="width:auto"> New people added to the list later get this series too</label>
+  <p class="small muted" style="margin:0">Every email has an unsubscribe link. Write {first name} in an email to use each person’s first name.</p>
+  <div class="row"><button class="btn go" id="ssGo" ${n?'':'disabled'}>Start sending</button><button class="btn" id="ssTest">Send me a test</button><span class="small" id="ssMsg" role="status"></span></div></div>`;
+  const vals=()=>({brandId:b.id,name:d.name||'Email series',emails:em,fromName:$('#ssFrom').value.trim(),replyTo:$('#ssReply').value.trim(),address:$('#ssAddr').value.trim(),color:(b.colors&&b.colors.primary)||'',autoJoin:$('#ssJoin').checked});
+  const remember=v=>put('brands',{...brand(),fromName:v.fromName,replyTo:v.replyTo,address:v.address});
+  $('#ssClose').onclick=()=>$('#modal').classList.remove('open');
+  $('#ssTest').onclick=async e=>{const v=vals();e.target.disabled=true;$('#ssMsg').textContent='Sending a test…';try{const r=await BOLT.api({action:'series_test',...v,step:0});await remember(v);$('#ssMsg').textContent='Test sent to '+r.to+'. Check your inbox.'}catch(x){$('#ssMsg').textContent=x.friendly||x.message}e.target.disabled=false};
+  $('#ssGo').onclick=async e=>{const v=vals();if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent=`Yes, email ${n.toLocaleString()} people`;return}e.target.disabled=true;$('#ssMsg').textContent='Starting…';
+    try{const r=await BOLT.api({action:'series_start',...v});await remember(v);S.list=null;$('#modal').classList.remove('open');toast(`Started. Email 1 goes to ${r.members} people within the hour.`,7000)}catch(x){$('#ssMsg').textContent=x.friendly||x.message;e.target.disabled=false;delete e.target.dataset.sure;e.target.textContent='Start sending'}};
 }
 
 /* ---------- client approval link ---------- */
@@ -1209,7 +1256,7 @@ function renderResults(){
     $('#saveIt').onclick=async e=>{await put('saved',{id:rid(),brandId:b.id,tool:'seo',title:'SEO check: '+new URL(d.url).hostname+' ('+d.score+')',data:d,createdAt:Date.now()});e.target.textContent='Saved ✓';e.target.disabled=true};return}
   let html='';let copyAll='';
   if(r.tool==='google'){html=list.map((a,i)=>`<div class="card" style="display:grid;gap:10px"><h3>Ad ${i+1}${a.theme?' · '+esc(a.theme):''}</h3><div><b>Headlines</b>${(a.headlines||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>30?'warn':'muted'}">${h.length}/30</span></div>`).join('')}</div><div><b>Descriptions</b>${(a.descriptions||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>90?'warn':'muted'}">${h.length}/90</span></div>`).join('')}</div></div>`).join('');copyAll=list.map(a=>'HEADLINES\n'+(a.headlines||[]).join('\n')+'\n\nDESCRIPTIONS\n'+(a.descriptions||[]).join('\n')).join('\n\n---\n\n')}
-  if(r.tool==='email'){const em=(d&&d.emails)||[];html=`<h3>${esc(d.name||'Email series')}</h3>`+em.map((m,i)=>`<div class="card" style="display:grid;gap:6px"><span class="plat">Email ${i+1} · send on day ${esc(m.sendDay)}</span><b>${esc(m.subject)}</b><span class="small muted">${esc(m.preview)}</span><div class="long">${esc(m.body)}</div><div><button class="btn sm" data-copy="${i}">Copy this email</button></div></div>`).join('');copyAll=em.map(m=>`Subject: ${m.subject}\nPreview: ${m.preview}\n\n${m.body}`).join('\n\n---\n\n')}
+  if(r.tool==='email'){const em=(d&&d.emails)||[];html=`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(d.name||'Email series')}</h3><button class="btn go sm" id="sendList">Send to my email list</button></div>`+em.map((m,i)=>`<div class="card" style="display:grid;gap:6px"><span class="plat">Email ${i+1} · send on day ${esc(m.sendDay)}</span><b>${esc(m.subject)}</b><span class="small muted">${esc(m.preview)}</span><div class="long">${esc(m.body)}</div><div><button class="btn sm" data-copy="${i}">Copy this email</button></div></div>`).join('');copyAll=em.map(m=>`Subject: ${m.subject}\nPreview: ${m.preview}\n\n${m.body}`).join('\n\n---\n\n')}
   if(r.tool==='blog'){const arts=d.articles||[d];html=arts.map((a,i)=>{const m=a.metaDescription||'';return `<div class="card" style="display:grid;gap:10px">${arts.length>1?`<span class="plat">Article ${i+1} of ${arts.length}</span>`:''}<h2>${esc(a.title)}</h2><div class="small"><b>Google description</b> <span class="${m.length>155?'warn':'muted'}">${m.length}/155</span><br>${esc(m)}</div><div class="small"><b>Page address:</b> /${esc(a.slug)} · <b>Main keyword:</b> ${esc(a.primaryKeyword)}</div><details${arts.length>1?'':' open'}><summary>Read the article</summary><div class="long">${esc(a.body)}</div></details><div data-wp="${i}"></div></div>`}).join('');copyAll=arts.map(a=>`# ${a.title}\n\n${a.body}`).join('\n\n---\n\n')}
   out.innerHTML=`<div class="row" style="justify-content:space-between;margin:8px 0 12px"><h2>Ready</h2><div class="row"><button class="btn" id="copyAll">Copy all</button><button class="btn" id="saveIt">Save</button></div></div><div style="display:grid;gap:14px">${html}</div>`;
   $('#copyAll').onclick=()=>copy(copyAll);
@@ -1218,6 +1265,7 @@ function renderResults(){
       all.onclick=async()=>{await sitesLoad();if(!siteFor(b))return toast('Connect your website first (Brands → Your website).',6000);all.disabled=true;let ok=0;
         for(let i=0;i<arts.length;i++){if(arts[i].wp&&arts[i].wp.id){ok++;continue}all.textContent=`Scheduling ${i+1} of ${arts.length}…`;const el=out.querySelector(`[data-wp="${i}"]`);if(el&&el._schedule&&await el._schedule())ok++}
         all.textContent=`${ok} of ${arts.length} scheduled`;if(ok<arts.length)all.disabled=false}}}
+  $('#sendList')&&($('#sendList').onclick=()=>openSendSeries(b,d));
   out.querySelectorAll('[data-copy]').forEach(x=>x.onclick=()=>{const m=d.emails[+x.dataset.copy];copy(`Subject: ${m.subject}\nPreview: ${m.preview}\n\n${m.body}`)});
   $('#saveIt').onclick=async e=>{await put('saved',{id:rid(),brandId:b.id,tool:r.tool,title:r.tool==='blog'?(d.articles?d.articles.length+' articles: '+d.articles[0].title:d.title):r.tool==='email'?(d.name||'Email series'):'Google ads',data:d,createdAt:Date.now()});e.target.textContent='Saved ✓';e.target.disabled=true};
 }
@@ -1240,7 +1288,7 @@ async function planMonth(){
   try{
     for(let i=0;i<slots.length;i+=6){
       const batch=slots.slice(i,i+6);setBusy(true,`Writing posts ${i+1}–${i+batch.length} of ${slots.length}… (each batch takes about a minute)`);
-      const pr=`${brief(b)}\n\nTASK: Write one social post for each slot below, keeping the slot's date and platform. Rotate through the content themes; about half the posts should feature products when photos exist. Mention seasonal moments only if they fall near the date. ${S.topic?'Overall focus this month: '+S.topic+'.':''}\nPlatform rules: ${[...new Set(batch.map(s=>s.platform))].map(p=>p+': '+NORMS[p]).join(' ')}\n${used.length?'Do NOT repeat these earlier hooks: '+used.join(' | '):''}\nSLOTS:\n${batch.map(s=>s.date+' '+s.platform).join('\n')}\nReply with only a JSON array of {"date":"YYYY-MM-DD","platform":"","pillar":"","hook":"","caption":"","hashtags":["#tag"],${GRAPHIC}}`;
+      const pr=`${brief(b)}\n\nTASK: Write one social post for each slot below, keeping the slot's date and platform. Rotate through the content themes; about half the posts should feature products when photos exist. Mention seasonal moments only if they fall near the date.${(()=>{const w=datesWorthUsing(b,batch[0].date,ymd(new Date(new Date(batch[batch.length-1].date+'T12:00').getTime()+3*864e5)));return w.length?' Dates worth using where they fit the brand (post a day or two BEFORE an event, not after): '+w.map(e=>e.date+' '+e.name+(e.kind==='local'?' (local event'+(e.where?' at '+e.where:'')+')':'')).join('; ')+'.':''})()} ${S.topic?'Overall focus this month: '+S.topic+'.':''}\nPlatform rules: ${[...new Set(batch.map(s=>s.platform))].map(p=>p+': '+NORMS[p]).join(' ')}\n${used.length?'Do NOT repeat these earlier hooks: '+used.join(' | '):''}\nSLOTS:\n${batch.map(s=>s.date+' '+s.platform).join('\n')}\nReply with only a JSON array of {"date":"YYYY-MM-DD","platform":"","pillar":"","hook":"","caption":"","hashtags":["#tag"],${GRAPHIC}}`;
       const res=await ask(pr,{signal:S.ctl.signal,cache:false});
       for(const [j,s] of batch.entries()){const x=(Array.isArray(res)?res:[]).find(y=>y.date===s.date)||res[j];if(!x)continue;used.push(x.hook||'');
         await put('posts',{id:rid(),brandId:b.id,date:s.date,time:'10:00',platform:s.platform,pillar:x.pillar||'',hook:x.hook||'',caption:x.caption||'',hashtags:arr(x.hashtags),graphic:gFix(x.graphic,b),status:b.mode==='auto'?'approved':'draft',createdAt:Date.now()});made++}
@@ -1258,7 +1306,9 @@ function viewCal(app){
   <div class="row" style="justify-content:space-between"><div class="legend"><span>Needs your OK</span><span class="a">Approved</span><span class="s">Scheduled in Buffer</span></div><div class="row">${need?`<button class="btn sm" id="approveAll">Approve all ${need} this month</button>`:''}${ready?`<button class="btn sm" id="sendBuf">Send ${ready} to Buffer</button>`:''}</div></div>
   <p class="small muted" style="margin:0">${esc(b.name)} is set to <b>${b.mode==='auto'?'post automatically':'wait for your approval'}</b>. Approved posts are sent to Buffer, which publishes them at the scheduled time.</p>
   <div class="cal">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(x=>`<div class="dh">${x}</div>`).join('')}${cells}</div>
-  ${posts.length?'':'<div class="note">Nothing planned yet. Tap “Plan my month” and I’ll fill the next 30 days.</div>'}</section>`;
+  ${posts.length?'':'<div class="note">Nothing planned yet. Tap “Plan my month” and I’ll fill the next 30 days.</div>'}
+  <div class="card" id="comingBox" style="display:grid;gap:10px"></div></section>`;
+  renderComing(b);
   $('#prev').onclick=()=>{S.month=new Date(y,mo-1,1);refresh()};$('#next').onclick=()=>{S.month=new Date(y,mo+1,1);refresh()};
   $('#planBtn').onclick=()=>{S.tool='month';go('create')};
   $('#approveAll')&&($('#approveAll').onclick=async e=>{e.target.disabled=true;for(const p of inMonth.filter(p=>p.status==='draft'))await put('posts',{...p,status:'approved'});toast('All approved');syncBuffer(true)});
@@ -1485,6 +1535,7 @@ function viewBrands(app){
   <details open><summary>How posts go out</summary><div class="choice"><button data-mode="review" class="${b.mode!=='auto'?'on':''}"><b>Let me approve each post</b>Posts wait until you tap Approve.</button><button data-mode="auto" class="${b.mode==='auto'?'on':''}"><b>Post automatically</b>Approved for you; you can still edit or hold any post.</button></div></details>
   <details ${S.openChan?'open':''}><summary>Social accounts (Buffer)</summary><div id="chanBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openSite?'open':''}><summary>Your website (blog posts)</summary><div id="siteBox" style="display:grid;gap:10px"></div></details>
+  <details ${S.openList?'open':''}><summary>Email list</summary><div id="listBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openShare?'open':''}><summary>Client approval link</summary><div id="shareBox" style="display:grid;gap:10px"></div></details>
   <details><summary>Logo and photos (${imgs.length})</summary><div style="display:grid;gap:10px"><div class="row">${b.logo?`<img alt="Logo" src="${esc(b.logo)}" style="height:56px;background:#fff;border-radius:10px;padding:6px">`:'<span class="muted">No logo yet</span>'}<label class="btn sm" style="display:inline-flex;align-items:center">Upload logo<input type="file" accept="image/*" id="logoIn" hidden></label></div>
   <div class="thumbs">${imgs.map(i=>`<span style="position:relative"><img alt="" src="${esc(i.data)}"><button class="btn sm" data-rmimg="${esc(i.id)}" style="position:absolute;right:2px;top:2px;min-height:28px;padding:2px 8px">×</button></span>`).join('')}</div>
@@ -1501,7 +1552,7 @@ function viewBrands(app){
     <div class="f2"><label>Heading font (Google Fonts name)<input data-f="fonts.heading" value="${esc(b.fonts?.heading)}"></label><label>Body font<input data-f="fonts.body" value="${esc(b.fonts?.body)}"></label></div>
     <div class="row"><button class="btn go" id="saveB">Save changes</button><span id="bs" class="small muted"></span></div></div></details>
   <details><summary>Remove this brand</summary><p class="small muted">Deletes the brand, its photos and its planned posts.</p><button class="btn" id="delB">Delete ${esc(b.name)}</button></details></div></section>`;
-  renderChannels(b);renderSite(b);renderShare(b);
+  renderChannels(b);renderSite(b);renderShare(b);renderList(b);
   app.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{S.cur=x.dataset.b;localSet('cur',S.cur);refresh()});
   $('#addB').onclick=()=>{S.onboard={stage:'start'};refresh()};
   app.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>put('brands',{...b,mode:x.dataset.mode}).then(()=>toast('Saved')));
@@ -1531,6 +1582,10 @@ function renderChannels(b){
 
 /* ---------- leads ---------- */
 const LSTAT=['New','Contacted','Replied','Won','Lost'];
+function fuDue(l){if(l.status!=='Contacted'||!l.contactedAt)return null;const fu=l.fu||0;if(fu>=2)return null;const base=fu?l.lastFuAt||l.contactedAt:l.contactedAt;return base+(fu?5:3)*864e5}
+function fuText(l){if(!(l.fu||0))return l.followUp||{subject:'Quick follow-up',body:`Hi there,\n\nJust checking you saw my note about ${l.business||'your business'}. Happy to send over a couple of free sample posts so you can see what it would look like. No pressure at all.\n\n[Your name]`};
+  return {subject:'Last note from me',body:`Hi again,\n\nI don’t want to fill your inbox, so this is my last note. If getting more customers from social media and Google is on your list this year, just reply “yes” and I’ll send a few free sample posts for ${l.business||'your business'}.\n\nAll the best,\n[Your name]`}}
+function mailto(to,m){return `mailto:${encodeURIComponent(to||'')}?subject=${encodeURIComponent(m.subject||'')}&body=${encodeURIComponent(m.body||'')}`}
 function renderBizSearch(){
   const el=$('#bizSearch');if(!el)return;const r=S.biz||{};const have=new Set(S.leads.map(l=>String(l.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'')));
   el.innerHTML=`<h2 style="font-size:22px">Find businesses</h2><p class="small muted" style="margin:0">Search Google for local businesses, then check their websites and write pitch emails.</p>
@@ -1545,24 +1600,33 @@ function renderBizSearch(){
   $('#bCheck')&&($('#bCheck').onclick=()=>{const urls=(r.sel||[]).map(i=>r.list[i].website);if(!urls.length)return toast('Tick the businesses you want to check.');S.lUrls=urls.join('\n');r.sel=[];findLeads(S.lUrls,($('#lOffer')&&$('#lOffer').value.trim())||'')});
 }
 function viewLeads(app){
-  const leads=[...S.leads].sort((a,c)=>c.createdAt-a.createdAt);const offer=localGet('offer')||'Bolt by Zeus One: done-for-you social media posts, ads and SEO for local businesses';
+  const now=Date.now();const dueL=S.leads.filter(l=>{const d=fuDue(l);return d&&d<=now});
+  const leads=[...S.leads].filter(l=>!S.fuOnly||dueL.includes(l)).sort((a,c)=>(fuDue(a)&&fuDue(a)<=now?0:1)-(fuDue(c)&&fuDue(c)<=now?0:1)||c.createdAt-a.createdAt);const offer=localGet('offer')||'Bolt by Zeus One: done-for-you social media posts, ads and SEO for local businesses';
   app.innerHTML=`<section style="display:grid;gap:16px"><div><h1>Find clients</h1><p class="muted" style="margin:8px 0 0">Paste businesses’ websites. Bolt checks each site, finds what’s holding them back, and writes a friendly email pitching your help.</p></div>
   <div class="card panel" id="bizSearch"></div>
   <div class="card panel"><label>Their websites <span class="muted" style="font-weight:400">(one per line, up to 5)</span><textarea id="lUrls" rows="4" placeholder="joesplumbing.com&#10;sunnyside-bakery.com">${esc(S.lUrls||'')}</textarea></label>
   <label>What you offer<input id="lOffer" value="${esc(offer)}"></label>
   <div class="row"><button class="btn go" id="lGo">Check sites & write emails</button><span id="status" class="muted" role="status">${esc(S.leadBusy||'')}</span></div>
   </div>
-  <div style="display:grid;gap:14px">${leads.length?leads.map(l=>`<div class="card lead"><div class="row" style="justify-content:space-between"><div><h3>${esc(l.business||l.url)}</h3><span class="small muted">${esc(l.url)}${l.city?' · '+esc(l.city):''}</span></div><span class="badge" title="Website score">${esc(l.score)}/100</span></div>
+  ${dueL.length||S.fuOnly?`<div class="note row" style="justify-content:space-between;margin:0"><span>${mascot('ready',40)} <b>${dueL.length} follow-up${dueL.length===1?'':'s'} due.</b> A friendly nudge a few days later often gets the reply.</span><button class="btn sm" id="fuOnly">${S.fuOnly?'Show all leads':'Show only these'}</button></div>`:''}
+  <div style="display:grid;gap:14px">${leads.length?leads.map(l=>{const d=fuDue(l),m=d?fuText(l):null;return `<div class="card lead"><div class="row" style="justify-content:space-between"><div><h3>${esc(l.business||l.url)}</h3><span class="small muted">${esc(l.url)}${l.city?' · '+esc(l.city):''}</span></div><span class="badge" title="Website score">${esc(l.score)}/100</span></div>
     ${l.opportunity?`<p style="margin:0"><b>Opportunity:</b> ${esc(l.opportunity)}</p>`:''}${(l.issues||[]).length?`<ul style="margin:0">${l.issues.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`:''}
     <details><summary>Email: ${esc(l.email?.subject||'')}</summary><div class="long">${esc(l.email?.body||'')}</div><div class="row" style="margin-top:8px"><button class="btn sm" data-lc="${esc(l.id)}" data-k="email">Copy email</button></div></details>
     ${l.followUp?`<details><summary>Follow-up (send 3–4 days later)</summary><div class="long">${esc(l.followUp.body||'')}</div><div class="row" style="margin-top:8px"><button class="btn sm" data-lc="${esc(l.id)}" data-k="followUp">Copy follow-up</button></div></details>`:''}
+    <label class="small">Their email <input type="email" data-lmail="${esc(l.id)}" value="${esc(l.contact||'')}" placeholder="owner@theirbusiness.com"></label>
+    ${l.status==='New'?`<div class="row"><a class="btn sm go" href="${esc(mailto(l.contact,l.email||{}))}" data-sent1="${esc(l.id)}">Open email in my mail app</a><span class="small muted">Then tap Contacted so Bolt reminds you to follow up.</span></div>`:''}
+    ${d?`<div class="note" style="margin:0;${d<=now?'background:#FFF0C7;border-color:#F3D27A':''}"><b>${d<=now?'Follow-up due now':'Next follow-up: '+new Date(d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</b> (${(l.fu||0)?'last note':'first nudge'})${d<=now?`<div class="row" style="margin-top:8px"><a class="btn sm go" href="${esc(mailto(l.contact,m))}">Open follow-up email</a><button class="btn sm" data-fucopy="${esc(l.id)}">Copy follow-up</button><button class="btn sm" data-fusent="${esc(l.id)}">I sent it</button></div>`:''}</div>`:l.status==='Contacted'&&(l.fu||0)>=2?'<p class="small muted" style="margin:0">Both follow-ups sent. If they reply, tap Replied.</p>':''}
     <div class="row">${LSTAT.map(st=>`<button class="chip ${l.status===st?'on':''}" data-ls="${esc(l.id)}" data-st="${st}">${st}</button>`).join('')}</div>
-    <div class="row"><button class="btn sm" data-sample="${esc(l.id)}">Make them free sample posts</button><button class="btn sm" data-ldel="${esc(l.id)}">Delete</button></div></div>`).join(''):'<p class="muted">No leads yet.</p>'}</div></section>`;
+    <div class="row"><button class="btn sm" data-sample="${esc(l.id)}">Make them free sample posts</button><button class="btn sm" data-ldel="${esc(l.id)}">Delete</button></div></div>`}).join(''):'<p class="muted">No leads yet.</p>'}</div></section>`;
+  $('#fuOnly')&&($('#fuOnly').onclick=()=>{S.fuOnly=!S.fuOnly;refresh()});
+  app.querySelectorAll('[data-lmail]').forEach(x=>x.onchange=()=>{const l=S.leads.find(y=>y.id===x.dataset.lmail);put('leads',{...l,contact:x.value.trim()})});
+  app.querySelectorAll('[data-fucopy]').forEach(x=>x.onclick=()=>{const m=fuText(S.leads.find(y=>y.id===x.dataset.fucopy));copy(`Subject: ${m.subject}\n\n${m.body}`)});
+  app.querySelectorAll('[data-fusent]').forEach(x=>x.onclick=async()=>{const l=S.leads.find(y=>y.id===x.dataset.fusent);await put('leads',{...l,fu:(l.fu||0)+1,lastFuAt:Date.now()});toast((l.fu||0)?'Marked. That was the last follow-up.':'Marked. Bolt will remind you about one last note in 5 days.')});
   renderBizSearch();
   $('#lUrls').oninput=e=>S.lUrls=e.target.value;$('#lOffer').onchange=e=>localSet('offer',e.target.value.trim());
   $('#lGo').onclick=()=>findLeads($('#lUrls').value,$('#lOffer').value.trim());if(S.leadBusy)$('#lGo').disabled=true;
   app.querySelectorAll('[data-lc]').forEach(x=>x.onclick=()=>{const l=S.leads.find(y=>y.id===x.dataset.lc);const m=l[x.dataset.k];copy(`Subject: ${m.subject||''}\n\n${m.body||''}`)});
-  app.querySelectorAll('[data-ls]').forEach(x=>x.onclick=()=>{const l=S.leads.find(y=>y.id===x.dataset.ls);put('leads',{...l,status:x.dataset.st})});
+  app.querySelectorAll('[data-ls]').forEach(x=>x.onclick=()=>{const l=S.leads.find(y=>y.id===x.dataset.ls);const st=x.dataset.st;put('leads',{...l,status:st,...(st==='Contacted'&&l.status!=='Contacted'?{contactedAt:Date.now(),fu:0}:{})});if(st==='Contacted'&&l.status!=='Contacted')toast('Bolt will remind you to follow up in 3 days.')});
   app.querySelectorAll('[data-ldel]').forEach(x=>x.onclick=()=>{if(x.dataset.sure)del('leads',x.dataset.ldel);else{x.dataset.sure=1;x.textContent='Tap again to delete'}});
   app.querySelectorAll('[data-sample]').forEach(x=>x.onclick=()=>{const l=S.leads.find(y=>y.id===x.dataset.sample);learnBrand(l.url)});
 }
@@ -1602,9 +1666,122 @@ async function importFromPosts(b,btn){
   }catch(e){say(e.code?bufMsg(e):(e.message||'Import failed.'))}finally{btn.disabled=false}
 }
 
+
+
+/* ---------- holidays and local events ---------- */
+function nthDow(y,m,dow,n){const d=new Date(y,m,1);const off=(dow-d.getDay()+7)%7;return new Date(y,m,1+off+(n-1)*7)}
+function lastDow(y,m,dow){const d=new Date(y,m+1,0);return new Date(y,m,d.getDate()-((d.getDay()-dow+7)%7))}
+function holidaysFor(y){const H=[];const f=(m,d,n)=>H.push({date:ymd(new Date(y,m,d)),name:n});const at=(dt,n)=>H.push({date:ymd(dt),name:n});
+  f(0,1,'New Year’s Day');at(nthDow(y,0,1,3),'Martin Luther King Jr. Day');f(1,14,'Valentine’s Day');at(nthDow(y,1,1,3),'Presidents’ Day');f(2,17,'St. Patrick’s Day');f(2,20,'First day of spring');
+  f(3,22,'Earth Day');f(4,5,'Cinco de Mayo');at(nthDow(y,4,0,2),'Mother’s Day');at(lastDow(y,4,1),'Memorial Day');at(nthDow(y,5,0,3),'Father’s Day');f(5,19,'Juneteenth');f(5,21,'First day of summer');
+  f(6,4,'Independence Day');at(nthDow(y,7,1,1),'Back to school season');at(nthDow(y,8,1,1),'Labor Day');f(8,22,'First day of fall');f(9,31,'Halloween');f(10,11,'Veterans Day');
+  const tg=nthDow(y,10,4,4);at(tg,'Thanksgiving');at(new Date(y,10,tg.getDate()+1),'Black Friday');at(new Date(y,10,tg.getDate()+2),'Small Business Saturday');at(new Date(y,10,tg.getDate()+4),'Cyber Monday');at(new Date(y,10,tg.getDate()+5),'Giving Tuesday');
+  f(11,21,'First day of winter');f(11,24,'Christmas Eve');f(11,25,'Christmas Day');f(11,31,'New Year’s Eve');return H}
+function holidaysBetween(a,b){const y=+a.slice(0,4),out=[];for(const yy of [y,y+1])out.push(...holidaysFor(yy).filter(h=>h.date>=a&&h.date<=b).map(h=>({...h,kind:'holiday'})));return out}
+async function localEvents(b,force){
+  const today=ymd(new Date());if(!isWeb()||!b.location)return [];
+  if(!force&&b.events&&Date.now()-b.events.at<7*864e5)return b.events.list.filter(e=>e.date>=today);
+  const until=ymd(new Date(Date.now()+45*864e5));
+  const r=await BOLT.api({action:'local_events',location:b.location,industry:b.industry||'',from:today,to:until});
+  const list=(r&&r.events||[]).map(e=>({...e,kind:'local'}));await put('brands',{...brand(),events:{at:Date.now(),list}});return list.filter(e=>e.date>=today);
+}
+function datesWorthUsing(b,from,to){return [...holidaysBetween(from,to),...((b.events&&b.events.list)||[]).filter(e=>e.date>=from&&e.date<=to)].sort((x,y)=>x.date.localeCompare(y.date))}
+function renderComing(b){
+  const el=$('#comingBox');if(!el)return;const from=ymd(new Date()),to=ymd(new Date(Date.now()+35*864e5));
+  const list=datesWorthUsing(b,from,to);
+  const fmt=d=>new Date(d+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+  el.innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Coming up: holidays and local events</h2>${isWeb()&&b.location?`<button class="btn sm" id="evRef">${b.events?'Refresh local events':'Find local events'}</button>`:''}</div>
+  ${list.length?`<div class="evs">${list.slice(0,12).map((e,i)=>`<div class="ev ${e.kind}"><span class="small"><b>${esc(fmt(e.date))}</b> · ${e.kind==='local'?'Local event':'Holiday'}</span><b>${esc(e.name)}</b>${e.idea?`<span class="small muted">${esc(e.idea)}</span>`:''}<div><button class="btn sm" data-ev="${i}">Make a post</button></div></div>`).join('')}</div>`:'<p class="muted small" style="margin:0">Nothing big in the next few weeks.</p>'}
+  ${b.location?'':'<p class="small muted" style="margin:0">Add the business’s city in Brands and Bolt will find local events too.</p>'}`;
+  $('#evRef')&&($('#evRef').onclick=async e=>{e.target.disabled=true;e.target.textContent='Searching…';try{await localEvents(brand(),true);renderComing(brand())}catch(x){toast(x.friendly||x.message||'Could not find events.',6000);e.target.disabled=false;e.target.textContent='Find local events'}});
+  el.querySelectorAll('[data-ev]').forEach(x=>x.onclick=()=>{const e=list[+x.dataset.ev];S.tool='social';S.topic=`${e.name} on ${fmt(e.date)}${e.where?' at '+e.where:''}${e.idea?'. Idea: '+e.idea:''}`;S.results=null;go('create')});
+  if(isWeb()&&b.location&&!b.events&&!renderComing.tried){renderComing.tried=1;localEvents(b).then(()=>renderComing(brand())).catch(()=>{})}
+}
+
+/* ---------- results: monthly report + what works ---------- */
+const MET={reach:'People reached',impressions:'Times seen',views:'Video views',reactions:'Likes',comments:'Comments',shares:'Shares',clicks:'Link clicks'};
+function rangeFor(k){const n=new Date();let s,e;if(k==='this'){s=new Date(n.getFullYear(),n.getMonth(),1);e=n}else if(k==='30'){s=new Date(n-30*864e5);e=n}else{s=new Date(n.getFullYear(),n.getMonth()-1,1);e=new Date(n.getFullYear(),n.getMonth(),0,23,59,59)}return {s,e,label:k==='last'?s.toLocaleDateString(undefined,{month:'long',year:'numeric'}):k==='this'?s.toLocaleDateString(undefined,{month:'long',year:'numeric'})+' so far':'Last 30 days'}}
+async function fetchSent(b,s,e){
+  await bufferInit();const ids=[...new Set(PLATFORMS.map(p=>chanFor(b,p)).filter(Boolean))];if(!ids.length)throw {friendly:'Pick this brand’s social accounts first (Brands → Social accounts).'};
+  const q=`query($i:PostsInput!,$after:String){ posts(input:$i, first:100, after:$after){ edges{ node{ id text sentAt dueAt channelId channelService externalLink assets{ type source thumbnail } metrics{ type value } } } pageInfo{ hasNextPage endCursor } } }`;
+  let after=null,out=[];for(let k=0;k<5;k++){const r=await BOLT.api({action:'buffer',query:q,variables:{i:{organizationId:BUF.org,filter:{channelIds:ids,status:['sent'],dueAt:{start:s.toISOString(),end:e.toISOString()}}},after}});
+    const d=(r&&r.data||r||{}).posts||{};out.push(...(d.edges||[]).map(x=>x.node));if(!d.pageInfo||!d.pageInfo.hasNextPage)break;after=d.pageInfo.endCursor}
+  const byBuf=new Map(S.posts.filter(p=>p.bufferId).map(p=>[p.bufferId,p]));
+  return out.filter(Boolean).map(p=>{const m={};(p.metrics||[]).forEach(x=>m[x.type]=x.value);const bolt=byBuf.get(p.id);const plat=Object.keys(SERVICE).find(k=>String(p.channelService||'').toLowerCase().includes(SERVICE[k]))||p.channelService;
+    const eng=(m.reactions||0)+(m.comments||0)*2+(m.shares||0)*3+(m.clicks||0);return {...p,m,bolt,plat,eng,when:new Date(p.sentAt||p.dueAt)}});
+}
+function sumUp(list){const t={posts:list.length};for(const k of Object.keys(MET))t[k]=Math.round(list.reduce((a,p)=>a+(p.m[k]||0),0));return t}
+const TPL_NAME={showcase:'Photo showcase',photo:'Photo with text',split:'Split photo',statement:'Bold statement',tips:'Tips list',question:'Question',asis:'Your own design'};
+function learn(list){
+  // average engagement per post, by group; only groups with 2+ posts count
+  const avg=(key)=>{const g={};for(const p of list){const k=key(p);if(!k)continue;(g[k]=g[k]||[]).push(p.eng)}return Object.entries(g).filter(([,v])=>v.length>=2).map(([k,v])=>({k,n:v.length,a:v.reduce((x,y)=>x+y,0)/v.length})).sort((x,y)=>y.a-x.a)};
+  const slot=p=>{const h=p.when.getHours();return h<11?'mornings (before 11 AM)':h<15?'midday (11 AM to 3 PM)':h<19?'afternoons (3 to 7 PM)':'evenings (after 7 PM)'};
+  const day=p=>p.when.toLocaleDateString('en-US',{weekday:'long'})+'s';
+  const kind=p=>p.assets&&p.assets.some(a=>a.type==='video')?'videos':p.assets&&p.assets.length?'image posts':'text-only posts';
+  const tpl=p=>p.bolt&&p.bolt.graphic&&TPL_NAME[p.bolt.graphic.template];
+  const len=p=>{const w=String(p.text||'').split(/\s+/).length;return w<40?'short captions (under 40 words)':w<100?'medium captions (40 to 100 words)':'long captions (over 100 words)'};
+  const q=p=>/\?/.test(String(p.text||'').split('\n\n')[0])?'captions that ask a question':'captions without a question';
+  const tips=[];const add=(groups,fmt)=>{if(groups.length>=2&&groups[0].a>0&&groups[0].a>=groups[groups.length-1].a*1.3)tips.push(fmt(groups[0],groups[groups.length-1]))};
+  add(avg(p=>p.plat),(a,z)=>`${a.k} gets the most response (about ${a.a.toFixed(1)} per post vs ${z.a.toFixed(1)} on ${z.k}).`);
+  add(avg(slot),(a)=>`Posts go best in the ${a.k}.`);
+  add(avg(day),(a)=>`${a.k} are your strongest day.`);
+  add(avg(kind),(a,z)=>`${a.k[0].toUpperCase()+a.k.slice(1)} beat ${z.k}.`);
+  add(avg(tpl),(a,z)=>`The “${a.k}” design does better than “${z.k}”.`);
+  add(avg(len),(a)=>`${a.k[0].toUpperCase()+a.k.slice(1)} work best.`);
+  add(avg(q),(a)=>a.k.startsWith('captions that')?'Starting with a question gets more comments and likes.':'Statements do better than opening with a question.');
+  return tips.slice(0,5);
+}
+
+function aiQs(b){const ind=String(b.industry||'business').toLowerCase(),loc=b.location||'my area',off=(b.offers||[])[0]||ind;return b.aiQs||[`What are the best ${ind} businesses in ${loc}?`,`Who do you recommend for ${String(off).toLowerCase()} near ${loc}?`,`I need a good ${ind} in ${loc}. Who should I call?`]}
+function renderAiCheck(b){
+  const el=$('#aiBox');if(!el)return;const c=b.aiCheck;const qs=aiQs(b);
+  const hits=c?c.results.filter(r=>r.mentioned).length:0;
+  el.innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Does AI recommend ${esc(b.name)}?</h2>${c?`<span class="small muted">Checked ${new Date(c.checked).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span>`:''}</div>
+  <p class="small" style="margin:0">More people now ask ChatGPT, Gemini and Google’s AI answers who to hire. Bolt asks an AI the questions your customers would ask and checks whether ${esc(b.name)} comes up.</p>
+  <details ${c?'':'open'}><summary>Questions to ask</summary><div style="display:grid;gap:8px;margin-top:8px">${qs.map((q,i)=>`<input class="aiq" data-i="${i}" value="${esc(q)}" aria-label="Question ${i+1}">`).join('')}</div></details>
+  <div class="row"><button class="btn go" id="aiRun">${c?'Check again':'Check now'}</button><span class="small muted" id="aiNote">Uses 1 AI request.</span></div>
+  ${c?`<div class="note" style="margin:0;${hits?'background:#D8F7EC;border-color:#9fdcc6':'background:#FFF0C7;border-color:#F3D27A'}"><b>${hits?`You came up in ${hits} of ${c.results.length} answers.`:'You didn’t come up in any answers yet.'}</b> ${hits===c.results.length?'Nice work. Keep posting and collecting reviews to stay there.':'Here’s what helps AI find and trust a local business:'}</div>
+  ${hits<c.results.length?`<ul class="tips"><li>Keep your Google Business Profile complete, and post to it every week (Bolt can do this).</li><li>Ask happy customers for Google reviews that mention the service and your town.</li><li>Publish blog articles that answer these exact questions. Try Create → Blog article.</li><li>List the business in the directories AI reads, like Yelp, Bing Places, Apple Maps and your local chamber.</li><li>Use the same name, address and phone everywhere.</li></ul>`:''}
+  ${c.results.map(r=>`<details class="card" style="padding:12px 14px"><summary><b>${r.mentioned?'✅':'⬜'} ${esc(r.q)}</b>${r.rank?` <span class="small okc">#${r.rank} pick</span>`:''}</summary>${r.error?`<p class="small warn">${esc(r.error)}</p>`:`${r.recommended.length?`<p class="small" style="margin:8px 0 0"><b>AI recommended:</b> ${esc(r.recommended.join(', '))}</p>`:''}<p class="small" style="white-space:pre-wrap">${esc(r.answer)}</p>${r.sources.length?`<p class="small muted" style="margin:0">Sources: ${r.sources.map(x=>esc(x.title||'link')).join(', ')}</p>`:''}`}</details>`).join('')}`:''}`;
+  $('#aiRun').onclick=async e=>{const q=[...el.querySelectorAll('.aiq')].map(x=>x.value.trim()).filter(Boolean);e.target.disabled=true;$('#aiNote').textContent='Asking the AI… about 20 seconds';
+    try{const r=await BOLT.api({action:'ai_check',questions:q,name:b.name,domain:b.url||''});const nb={...brand(),aiQs:q,aiCheck:r};await put('brands',nb);renderAiCheck(nb)}catch(x){$('#aiNote').textContent=x.friendly||x.message||'The check failed. Try again.';e.target.disabled=false}};
+}
+async function viewResults(app){
+  const b=brand();S.rk=S.rk||'last';const R=rangeFor(S.rk);
+  app.innerHTML=`<section style="display:grid;gap:14px"><div class="row" style="justify-content:space-between"><h1>Results for ${esc(b.name)}</h1><div class="row">${[['last','Last month'],['this','This month'],['30','Last 30 days']].map(([k,t])=>`<button class="chip ${S.rk===k?'on':''}" data-rk="${k}">${t}</button>`).join('')}</div></div><div id="resOut"><div class="note">${mascot('work',56)} Counting up your results…</div></div></section>`;
+  app.querySelectorAll('[data-rk]').forEach(x=>x.onclick=()=>{S.rk=x.dataset.rk;S.res=null;viewResults(app)});
+  const out=$('#resOut');
+  if(!isWeb()){out.innerHTML='<div class="note">Results and reports work in Bolt at bolt.profitharborai.com/app.</div>';return}
+  let list;try{list=(S.res&&S.res.k===S.rk+b.id)?S.res.list:await fetchSent(b,R.s,R.e);S.res={k:S.rk+b.id,list}}catch(e){out.innerHTML=`<div class="note">${esc(e.friendly||bufMsg(e)||e.message)}</div>`;return}
+  const t=sumUp(list);const top=[...list].sort((a,c)=>c.eng-a.eng).slice(0,3);
+  const blogs=S.saved.filter(s=>s.brandId===b.id&&s.tool==='blog').flatMap(s=>(s.data.articles||[s.data]).filter(a=>a.wp)).filter(a=>{const d=new Date(a.wp.date||a.savedAt||0);return d>=R.s&&d<=R.e}).length;
+  const next=S.posts.filter(p=>p.brandId===b.id&&p.date>=ymd(new Date())&&p.status!=='draft').length;
+  // learn from the last 90 days so there is enough to go on
+  let tips=[];try{const L=S.learnCache&&S.learnCache.b===b.id&&Date.now()-S.learnCache.at<36e5?S.learnCache.list:await fetchSent(b,new Date(Date.now()-90*864e5),new Date());S.learnCache={b:b.id,at:Date.now(),list:L};tips=learn(L);
+    const txt=tips.join(' ');if(txt&&txt!==b.learned){await put('brands',{...b,learned:txt,learnedAt:Date.now()})}}catch{}
+  const shown=Object.keys(MET).filter(k=>t[k]>0);
+  const rep={brand:b.name,period:R.label,totals:{'Posts published':t.posts,...Object.fromEntries(shown.map(k=>[MET[k],t[k]]))},blogs,next,tips,
+    top:top.map(p=>({platform:p.plat,date:p.when.toLocaleDateString(undefined,{month:'short',day:'numeric'}),text:String(p.text||'').slice(0,160),stats:Object.keys(MET).filter(k=>p.m[k]).slice(0,3).map(k=>`${Math.round(p.m[k])} ${MET[k].toLowerCase()}`).join(', '),image:(p.assets||[]).map(a=>a.thumbnail||a.source).find(u=>/^https:/.test(u||''))||'',link:p.externalLink||''}))};
+  S.report=rep;
+  out.innerHTML=`<div class="card report" id="report" style="display:grid;gap:16px">
+   <div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">${esc(b.name)} marketing report</h2><p class="muted" style="margin:2px 0 0">${esc(R.label)}</p></div>${b.logo?`<img src="${esc(b.logo)}" alt="" style="height:48px;max-width:140px;object-fit:contain">`:''}</div>
+   ${t.posts?`<div class="kpis">${Object.entries(rep.totals).map(([k,v])=>`<div class="kpi"><b>${v.toLocaleString()}</b><span>${esc(k)}</span></div>`).join('')}${blogs?`<div class="kpi"><b>${blogs}</b><span>Blog articles</span></div>`:''}</div>`:`<div class="note">No posts went out in this period yet.</div>`}
+   ${top.length?`<div><h3>Best posts</h3><div class="tops">${top.map(p=>{const r=rep.top[top.indexOf(p)];return `<div class="top">${r.image?`<img src="${esc(r.image)}" alt="">`:''}<div><b>${esc(r.platform)} · ${esc(r.date)}</b><p>${esc(r.text)}${r.text.length>=160?'…':''}</p><span class="small muted">${esc(r.stats||'Stats arrive within a day')}</span></div></div>`}).join('')}</div></div>`:''}
+   <div><h3>What’s working</h3>${tips.length?`<ul class="tips">${tips.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p class="small muted" style="margin:0">Bolt uses these when it writes new posts for ${esc(b.name)}.</p>`:'<p class="muted" style="margin:0">Bolt needs a few more weeks of posts to spot patterns. It checks again each time you open Results.</p>'}</div>
+   <p style="margin:0"><b>Coming up:</b> ${next} post${next===1?'':'s'} approved and ready to go out.</p></div>
+   <div class="row noprint"><button class="btn go" id="repMail">Email this report</button><button class="btn" id="repPrint">Save as PDF</button><span class="small muted">Numbers come from Buffer and can lag up to a day.</span></div>
+   <div class="card noprint" id="aiBox" style="display:grid;gap:10px"></div>`;
+  renderAiCheck(brand());
+  $('#repPrint').onclick=()=>window.print();
+  $('#repMail').onclick=()=>{const sh=$('#sheet');sh.innerHTML=`<div style="display:grid;gap:12px;grid-column:1/-1;max-width:520px"><h2>Email this report</h2><label>Send to<input id="rmTo" type="email" placeholder="client@example.com" value="${esc(b.clientEmail||'')}"></label><label>Short note (optional)<textarea id="rmNote" rows="3" placeholder="Hi! Here’s how last month went.">${esc(b.reportNote||'')}</textarea></label><p class="small muted" style="margin:0">It comes from Bolt, with replies going to your email address.</p><div class="row"><button class="btn go" id="rmSend">Send report</button><button class="btn" id="rmClose">Cancel</button><span id="rmMsg" class="small" role="status"></span></div></div>`;$('#modal').classList.add('open');
+    $('#rmClose').onclick=()=>$('#modal').classList.remove('open');
+    $('#rmSend').onclick=async e=>{const to=$('#rmTo').value.trim(),note=$('#rmNote').value.trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)){$('#rmMsg').textContent='Enter an email address.';return}e.target.disabled=true;$('#rmMsg').textContent='Sending…';
+      try{await BOLT.api({action:'send_report',to,note,report:{...rep,logo:b.logo&&b.logo.length<300000?b.logo:'',color:(b.colors&&b.colors.primary)||''}});await put('brands',{...brand(),clientEmail:to,reportNote:note});$('#modal').classList.remove('open');toast('Report sent to '+to)}catch(x){$('#rmMsg').textContent=x.friendly||x.message||'Could not send.';e.target.disabled=false}}};
+}
+
 /* ---------- routing ---------- */
 function go(v){if(location.hash!=='#'+v)location.hash=v;else{S.view=v;$('#app').dataset.v='';refresh()}}
-function route(){const h=location.hash.slice(1);S.view=['create','calendar','brands','leads'].includes(h)?h:'create';$('#app').dataset.v='';$('#modal').classList.remove('open');refresh()}
+function route(){const h=location.hash.slice(1);S.view=['create','calendar','brands','leads','results'].includes(h)?h:'create';$('#app').dataset.v='';$('#modal').classList.remove('open');refresh()}
 window.addEventListener('hashchange',route);
 $('#brandSel').onchange=e=>{if(e.target.value==='__new'){S.onboard={stage:'start'};e.target.value=brand()?.id||'';$('#app').dataset.v='';refresh();return}S.cur=e.target.value;localSet('cur',S.cur);S.results=null;$('#app').dataset.v='';refresh()};
 route();BOLT.ready(()=>boot());

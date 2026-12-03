@@ -29,8 +29,16 @@ async function brandDoc(uid: string, brandId: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const body = await req.json().catch(() => ({}));
-    const action = String(body.action || "");
+    // one-click unsubscribe from a Bolt email series (RFC 8058 POST, or the unsubscribe page)
+    const qUnsub = new URL(req.url).searchParams.get("unsub");
+    const body = qUnsub ? {} : await req.json().catch(() => ({}));
+    const action = qUnsub ? "unsub" : String(body.action || "");
+    if (action === "unsub") {
+      const c = String(qUnsub || body.c || "");
+      if (!/^[0-9a-f-]{36}$/i.test(c)) return err("This unsubscribe link isn't complete.", 404);
+      const r = await db`update public.bolt_contacts set unsubscribed_at = coalesce(unsubscribed_at, now()) where id = ${c}::uuid returning (select data->>'name' from public.bolt_docs d where d.user_id = bolt_contacts.user_id and d.col = 'brands' and d.id = bolt_contacts.brand_id) as brand`;
+      return json({ ok: true, brand: r[0]?.brand || "" });
+    }
 
     // ----- agency (signed in) -----
     if (action.startsWith("share_")) {
