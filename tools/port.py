@@ -1,6 +1,8 @@
 import re, sys
-src = open('/home/claude/studio/index.html').read()
-shim = open('/home/claude/port/shim.html').read()
+import os
+T = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(T)
+src = open(os.path.join(T, 'studio-index.html')).read()
+shim = open(os.path.join(T, 'shim.html')).read()
 
 def rep(old, new, count=1):
     global src
@@ -61,7 +63,7 @@ rep("renderPanel();renderResults();renderSavedStrip();renderIdeas();\n}", "rende
 
 
 # short videos (website)
-rep("function openPost(p,onDesign){", open('/home/claude/port/video.js').read()+"\nfunction openPost(p,onDesign){")
+rep("function openPost(p,onDesign){", open(os.path.join(T, 'video.js')).read()+"\nfunction openPost(p,onDesign){")
 rep("""<button class="btn sm" id="dlBtn">Download image</button></div>""", """<button class="btn sm" id="dlBtn">Download image</button><button class="btn sm go" id="vidBtn">Make a video (Reels/TikTok)</button></div>""")
 rep("""  $('#useBtn')&&($('#useBtn').onclick=""", """  $('#vidBtn').onclick=()=>openVideo({...collect(),graphic:g},b);
   $('#useBtn')&&($('#useBtn').onclick=""")
@@ -107,6 +109,6 @@ rep("<script>\n{\nconst PROJECT", shim + "\n<script>\n{\nconst PROJECT")
 rep("<title>Bolt by Zeus One</title>", "<title>Bolt by Zeus One</title>\n<link rel=\"icon\" href=\"../bolt-logo.svg\">")
 
 import os
-os.makedirs('/home/claude/bolt-repo/docs/app', exist_ok=True)
-open('/home/claude/bolt-repo/docs/app/index.html', 'w').write(src)
+os.makedirs(os.path.join(R, 'docs/app'), exist_ok=True)
+open(os.path.join(R, 'docs/app/index.html'), 'w').write(src)
 print('ok', len(src))
