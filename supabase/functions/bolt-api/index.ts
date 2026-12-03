@@ -289,7 +289,9 @@ async function saveSub(uid: string, sub: any) {
 async function speak(text: string, voice: string, style: string) {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw { code: "server", message: "Voiceover isn't set up yet." };
-  const prompt = `${style || "Read this like an upbeat, friendly social media ad voiceover, brisk and clear, finishing in about 10 seconds"}:\n${text}`;
+  // Send only the words to be spoken: some TTS models read any instructions aloud. The chosen voice sets the tone.
+  void style;
+  const prompt = text;
   let last = "";
   for (const model of ["gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"]) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
