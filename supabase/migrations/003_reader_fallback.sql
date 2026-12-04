@@ -1,0 +1,3 @@
+-- reader.fetch_page: if curl can't read a site (for example an HTTP/2 protocol error),
+-- try the bolt-fetch edge function, which reads the page another way. Applied Dec 3, 2026.
+-- See the live definition with: select pg_get_functiondef('reader.fetch_page(text)'::regprocedure);

@@ -644,8 +644,10 @@ function renderPanel(){
     $('#tmText').oninput=e=>S.tmText=e.target.value;
     p.querySelectorAll('[data-pf]').forEach(x=>x.onclick=()=>{const v=x.dataset.pf;S.platforms=S.platforms.includes(v)?S.platforms.filter(y=>y!==v):[...S.platforms,v];if(!S.platforms.length)S.platforms=[v];renderPanel()});
     $('#goBtn').onclick=()=>reviewPosts(b,[...p.querySelectorAll('[data-rv]:checked')].map(x=>saved[+x.dataset.rv]));if(S.busy){$('#goBtn').disabled=true;$('#status').textContent=S.busyText||''}return}
-  if(tool==='seo'){const b=brand();p.innerHTML=`<label>Website to check<input id="seoUrl" value="${esc(S.seoUrl||b.url)}" placeholder="yourbusiness.com"></label><p class="small muted" style="margin:0">Checks the page the way Google and AI search tools see it, then gives you a score and easy fixes.</p><div class="row"><button class="btn go" id="goBtn">Check this site</button><span id="status" class="muted" role="status"></span></div>`;
-    $('#seoUrl').oninput=e=>S.seoUrl=e.target.value;$('#goBtn').onclick=()=>runSEO($('#seoUrl').value.trim());if(S.busy){$('#goBtn').disabled=true;$('#status').textContent=S.busyText||''}return}
+  if(tool==='seo'){const b=brand();p.innerHTML=`<label>Website to check<input id="seoUrl" value="${esc(S.seoUrl||b.url)}" placeholder="yourbusiness.com"></label><p class="small muted" style="margin:0">Checks the page the way Google and AI search tools see it, then gives you a score and easy fixes.</p>
+  <details ${S.seoPasteOpen?'open':''} id="seoPasteBox"><summary class="small"><b>Website won’t let Bolt in? Paste its page code instead</b></summary><div style="display:grid;gap:6px;margin-top:8px"><p class="small muted" style="margin:0">Some websites block automatic checks. Open the website in your browser, press <b>Ctrl+U</b> (on a Mac, <b>Option+Cmd+U</b>) to see its page code, press <b>Ctrl+A</b> then <b>Ctrl+C</b> to copy it all, and paste it here. Keep the website address above filled in.</p><textarea id="seoPaste" rows="4" placeholder="<!DOCTYPE html>…">${esc(S.seoPaste||'')}</textarea></div></details>
+  <div class="row"><button class="btn go" id="goBtn">Check this site</button><span id="status" class="muted" role="status"></span></div>`;
+    $('#seoUrl').oninput=e=>S.seoUrl=e.target.value;$('#seoPaste').oninput=e=>S.seoPaste=e.target.value;$('#goBtn').onclick=()=>runSEO($('#seoUrl').value.trim(),$('#seoPaste').value.trim());if(S.busy){$('#goBtn').disabled=true;$('#status').textContent=S.busyText||''}return}
   const countOpts={social:[3,6,9],ads:[3,5],google:[1,2],email:[3,5,7],blog:[1,4]}[tool]||[3];if(!countOpts.includes(S.count))S.count=countOpts[0];
   p.innerHTML=`${tool==='ads'?`<div class="row"><button class="chip ${S.adKind!=='google'?'on':''}" data-ak="meta">Facebook & Instagram</button><button class="chip ${S.adKind==='google'?'on':''}" data-ak="google">Google search</button></div>`:''}
   ${tool==='social'||isMonth?`<div><b>Where will you post?</b>${chipsHTML(PLATFORMS,S.platforms,'pf')}</div>`:''}
@@ -662,9 +664,11 @@ function renderPanel(){
   if(S.busy){$('#goBtn').disabled=true;$('#stopBtn').hidden=false;$('#status').textContent=S.busyText||'Working…'}
   $('#stopBtn').onclick=()=>S.ctl&&S.ctl.abort();
 }
-async function seoAudit(url){
+async function seoAudit(url,pasted){
   if(!/^https?:\/\//i.test(url))url='https://'+url;
-  const home=await fetchPage(url);if(!home||!home.ok)throw {message:home&&home.error?('The site said: '+home.error):'That site didn’t answer.'};
+  const blocked=e=>/HTTP\/2|PROTOCOL_ERROR|protocol error|No reply|SSL|TLS|reset|timed out|Timeout/i.test(String(e||''));
+  const home=pasted&&/<(html|head|body|title|meta)\b/i.test(pasted)?{ok:true,html:pasted.slice(0,600000)}:await fetchPage(url);
+  if(!home||!home.ok){S.seoPasteOpen=true;const bx=$('#seoPasteBox');if(bx)bx.open=true;throw {message:home&&home.error&&blocked(home.error)?'This website blocks automatic checks from servers like Bolt’s. You can still check it: open “Website won’t let Bolt in?” below and paste the page code.':home&&home.error?('The site said: '+home.error):'That site didn’t answer.'}}
   const origin=new URL(url).origin;const txt=r=>r&&r.ok&&!/^\s*</.test(r.html||'')?r.html:'';
   const [rob,smap,llms]=await Promise.all(['/robots.txt','/sitemap.xml','/llms.txt'].map(pth=>fetchPage(origin+pth).catch(()=>null)));
   const robots=/user-agent/i.test(txt(rob)),sitemap=/sitemap:/i.test(txt(rob))||/<(urlset|sitemapindex)/i.test((smap&&smap.ok&&smap.html)||''),llm=!!txt(llms)&&txt(llms).length>40;
@@ -972,10 +976,10 @@ function showReview(){
   el.querySelectorAll('[data-cp]').forEach(x=>x.onclick=async()=>{try{await navigator.clipboard.writeText(o[x.dataset.cp]);toast('Copied. Paste it into Google.')}catch{const t=el.querySelector(`[data-rv="${x.dataset.cp}"]`);t.select();toast('Press Ctrl + C to copy.')}});
   $('#rvAgain').onclick=()=>reviewReply(brand());
 }
-async function runSEO(url){
+async function runSEO(url,pasted){
   if(!url)return;const b=brand();S.ctl=new AbortController();setBusy(true,'Reading the site…');
   try{
-    const a=await seoAudit(url);setBusy(true,'Writing your fixes… (about 30 seconds)');
+    const a=await seoAudit(url,pasted);setBusy(true,'Writing your fixes… (about 30 seconds)');
     const pr=`You are an SEO expert explaining to a small-business owner. No jargon; if you must use a term, explain it in a few words.
 WEBSITE: ${a.url}
 SCORE: ${a.score}/100
