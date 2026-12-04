@@ -31,6 +31,7 @@ window.BOLT = (() => {
   const URL_ = 'https://atjmhdhabonolouuiblm.supabase.co';
   const KEY = 'sb_publishable_ZjkU8YK4yLC1TsyClWPuYQ_X826Ykl-';
   const sb = supabase.createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  { const pp = new URLSearchParams(location.search).get('plan'); if (['starter', 'agency', 'dfy'].includes(pp)) { localStorage.setItem('bolt_plan', pp); history.replaceState(null, '', location.pathname + location.hash); } }
   let session = null, me = null;
 
   async function api(body, signal) {
@@ -251,6 +252,13 @@ window.BOLT = (() => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Billing';
       b.onclick = async () => { b.disabled = true; try { location.href = (await api({ action: 'portal' })).url; } catch (e) { alert(e.message || 'Could not open billing.'); b.disabled = false; } };
       document.getElementById('acct').insertBefore(b, document.getElementById('setBtn'));
+    }
+    // came from a "Get started" button on the website (?plan=…): go straight to that plan's checkout
+    const want = localStorage.getItem('bolt_plan');
+    if (want) localStorage.removeItem('bolt_plan');
+    if (me && !me.active && !ck && ['starter', 'agency', 'dfy'].includes(want)) {
+      showPlans(false); const pm = document.getElementById('plMsg'); if (pm) pm.textContent = 'Opening secure checkout…';
+      try { location.href = (await api({ action: 'checkout', plan: want })).url; return; } catch (e) { if (pm) pm.textContent = e.message || 'Could not start checkout.'; return; }
     }
     if (me && !me.active) { showPlans(ck && ck !== 'cancel'); return; }
     // Find clients is an Agency feature
