@@ -25,7 +25,9 @@ Something outside Bolt (commits titled "HELIX Auto-SEO" and "Genesis WebOps", De
 
 Ship each level working end to end before starting the next. Most Bolt customers will never connect GitHub, so Level 1 matters most.
 
-### Level 1: "Fix these for me" files (every site, no connection needed)
+### Level 1: "Fix these for me" files (every site, no connection needed): DONE Dec 22, 2026
+
+Built: a "Make my fixes" button in the SEO report (`seoFacts`, `seoFixes`, `seoFixHTML`, `wireSeoFix`, `fixedHTML`, `makeZip` in `tools/studio-index.html`). It needs no AI and no server. Start at Level 2. The original spec for Level 1 is kept below for reference.
 
 After a check, a **Fix these for me** button builds ready-to-use fixes from the audit and the page's real content:
 
