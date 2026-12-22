@@ -143,6 +143,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:800}
 .tops{display:grid;gap:10px}.top{display:flex;gap:12px;align-items:flex-start;border:2px solid #D3E1FB;border-radius:16px;padding:10px}.top img{width:72px;height:72px;object-fit:cover;border-radius:12px;flex:none}.top p{margin:4px 0}.tips{margin:6px 0;padding-left:20px;display:grid;gap:4px}
 @media print{header,nav,.noprint,#askBtn,.askw,#toast{display:none!important}body{background:#fff}.report{border:0!important;box-shadow:none!important}}
 .evs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}.ev{display:grid;gap:4px;border:2px solid #D3E1FB;border-radius:16px;padding:10px 12px;background:#fff}.ev.local{border-color:#FFD21F;background:#FFFBEA}
+pre.code{background:#0f1733;color:#e6ecff;border-radius:12px;padding:12px;font:13px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;margin:6px 0}
 </style>
 </head>
 <body>
@@ -1010,7 +1011,7 @@ async function seoAudit(url,pasted){
   const origin=new URL(url).origin;const txt=r=>r&&r.ok&&!/^\s*</.test(r.html||'')?r.html:'';
   const [rob,smap,llms]=await Promise.all(['/robots.txt','/sitemap.xml','/llms.txt'].map(pth=>fetchPage(origin+pth).catch(()=>null)));
   const robots=/user-agent/i.test(txt(rob)),sitemap=/sitemap:/i.test(txt(rob))||/<(urlset|sitemapindex)/i.test((smap&&smap.ok&&smap.html)||''),llm=!!txt(llms)&&txt(llms).length>40;
-  const d=new DOMParser().parseFromString(home.html,'text/html');const meta=n=>(d.querySelector(`meta[name="${n}"]`)||d.querySelector(`meta[property="${n}"]`))?.getAttribute('content')||'';
+  const d=new DOMParser().parseFromString(home.html,'text/html');const facts=seoFacts(d,url,home.html);S.seoPage={url,html:home.html};const meta=n=>(d.querySelector(`meta[name="${n}"]`)||d.querySelector(`meta[property="${n}"]`))?.getAttribute('content')||'';
   const title=(d.title||'').trim(),desc=meta('description').trim();const h1=[...d.querySelectorAll('h1')].map(h=>h.textContent.replace(/\s+/g,' ').trim()).filter(Boolean);const h2=d.querySelectorAll('h2').length;
   const imgs=[...d.querySelectorAll('img')],noAlt=imgs.filter(i=>!(i.getAttribute('alt')||'').trim()).length;
   const types=new Set();const walk=o=>{if(!o||typeof o!=='object')return;if(Array.isArray(o))return o.forEach(walk);if(o['@type'])[].concat(o['@type']).forEach(t=>types.add(String(t)));Object.values(o).forEach(walk)};for(const sc of d.querySelectorAll('script[type="application/ld+json"]')){try{walk(JSON.parse(sc.textContent))}catch{}}
@@ -1040,13 +1041,113 @@ async function seoAudit(url,pasted){
     ['Page weight',(home.bytes||0)<600000,`${Math.round((home.bytes||0)/1024)} KB of HTML`,3]
   ].map(([name,pass,detail,w])=>({name,pass:!!pass,detail,w}));
   const score=Math.round(C.reduce((a,c)=>a+(c.pass?c.w:0),0)/C.reduce((a,c)=>a+c.w,0)*100);
-  return {url,score,checks:C,title,desc,h1,headTxt,excerpt:body.slice(0,3000)};
+  return {url,score,checks:C,title,desc,h1,headTxt,facts,excerpt:body.slice(0,3000)};
+}
+
+
+/* ---------- SEO "Fix these for me": ready-to-use fixes built only from facts on the page ---------- */
+function seoFacts(d,url,html){
+  const abs=u=>{u=String(u||'').trim();if(!u)return '';try{return new URL(u,url).href}catch{return ''}};const origin=new URL(url).origin;
+  const meta=n=>(d.querySelector(`meta[name="${n}"]`)||d.querySelector(`meta[property="${n}"]`))?.getAttribute('content')||'';
+  const imgs=[...d.querySelectorAll('img')].map(i=>({src:abs(i.getAttribute('src')||i.getAttribute('data-src')||''),alt:(i.getAttribute('alt')||'').trim()})).filter(i=>i.src&&!/^data:/.test(i.src));
+  const seen=new Set(),links=[];for(const a of d.querySelectorAll('a[href]')){let u;try{u=new URL(a.getAttribute('href'),url)}catch{continue}
+    if(u.origin!==origin||!/^https?:$/.test(u.protocol))continue;u.hash='';const k=u.href;if(seen.has(k)||/\.(jpe?g|png|gif|webp|svg|pdf|zip)$/i.test(u.pathname))continue;seen.add(k);links.push({url:k,text:(a.textContent||'').replace(/\s+/g,' ').trim().slice(0,60)})}
+  const all=[...d.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')||'');
+  const tel=(all.find(h=>/^tel:/i.test(h))||'').replace(/^tel:/i,'').trim(),mail=(all.find(h=>/^mailto:/i.test(h))||'').replace(/^mailto:/i,'').split('?')[0].trim();
+  const social=[...new Set(all.map(abs).filter(h=>/^https:\/\/(www\.)?(facebook|instagram|linkedin|x|twitter|youtube|tiktok|pinterest)\.com\/[^?#\s]+/i.test(h)))].slice(0,8);
+  const faqs=[];for(const det of d.querySelectorAll('details')){const q=det.querySelector('summary')?.textContent.replace(/\s+/g,' ').trim();const a=[...det.childNodes].filter(n=>n.nodeName!=='SUMMARY').map(n=>n.textContent).join(' ').replace(/\s+/g,' ').trim();if(q&&a&&q.length<200)faqs.push({q,a:a.slice(0,600)})}
+  if(!faqs.length)for(const h of d.querySelectorAll('h3,h4')){const q=h.textContent.replace(/\s+/g,' ').trim();if(!/\?$/.test(q))continue;let n=h.nextElementSibling;if(n&&n.tagName==='P'){faqs.push({q,a:n.textContent.replace(/\s+/g,' ').trim().slice(0,600)})}}
+  const platform=/wp-content|wp-includes/i.test(html)?'wordpress':/static\.parastorage|wix\.com/i.test(html)?'wix':/squarespace/i.test(html)?'squarespace':/cdn\.shopify|Shopify\.theme/i.test(html)?'shopify':/webflow/i.test(html)?'webflow':'other';
+  return {lang:d.documentElement.getAttribute('lang')||'',canonical:d.querySelector('link[rel="canonical"]')?.getAttribute('href')||'',viewport:!!d.querySelector('meta[name="viewport"]'),
+    ogTitle:meta('og:title'),ogDesc:meta('og:description'),ogImage:meta('og:image'),twCard:meta('twitter:card'),siteName:meta('og:site_name'),
+    image:abs(meta('og:image'))||(imgs[0]&&imgs[0].src)||'',noAlt:imgs.filter(i=>!i.alt).slice(0,40).map(i=>i.src),links:links.slice(0,60),tel,mail,social,faqs:faqs.slice(0,12),platform};
+}
+const xe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function seoFixes(d){
+  const f=d.facts;if(!f)return null;const ai=d.ai||{};const fail=n=>d.checks.some(c=>c.name===n&&!c.pass);const page=new URL(d.url);page.search='';page.hash='';const url=page.href,origin=page.origin;
+  const title=fail('Page title')&&ai.newTitle?String(ai.newTitle).slice(0,60):d.title,desc=fail('Google description')&&ai.newDescription?String(ai.newDescription).slice(0,155):d.desc;
+  const name=f.siteName||(d.title||'').split(/\s*[|\-–—]\s+|:\s+/).map(x=>x.trim()).filter(x=>x&&!/^(home|home ?page|welcome|index|main)$/i.test(x))[0]||page.hostname.replace(/^www\./,'');
+  const head=[],changes=[];
+  if(fail('Page title')&&ai.newTitle){head.push(`<title>${xe(title)}</title>`);changes.push('A shorter, clearer page title')}
+  if(fail('Google description')&&ai.newDescription){head.push(`<meta name="description" content="${xe(desc)}">`);changes.push('A new Google description')}
+  if(!f.viewport){head.push('<meta name="viewport" content="width=device-width, initial-scale=1">');changes.push('Phone-friendly viewport tag')}
+  if(!f.canonical){head.push(`<link rel="canonical" href="${xe(url)}">`);changes.push('Canonical link (tells Google this is the main address of the page)')}
+  if(!f.ogTitle||!f.ogImage){const t=[`<meta property="og:type" content="website">`,`<meta property="og:title" content="${xe(title)}">`,desc?`<meta property="og:description" content="${xe(desc)}">`:'',`<meta property="og:url" content="${xe(url)}">`,f.image?`<meta property="og:image" content="${xe(f.image)}">`:'',`<meta name="twitter:card" content="${f.image?'summary_large_image':'summary'}">`].filter(Boolean);head.push(...t);changes.push('Social share preview (how the link looks on Facebook, LinkedIn and in texts)'+(f.image?'':'. Add an image later for a picture in the preview'))}
+  let schema=null;
+  if(fail('Business details for Google (schema)')){const o={'@context':'https://schema.org','@type':'Organization',name,url:origin+'/'};if(f.tel)o.telephone=f.tel;if(f.mail)o.email=f.mail;if(f.social.length)o.sameAs=f.social;schema=[o]}
+  if(fail('FAQ section')&&f.faqs.length){schema=schema||[];schema.push({'@context':'https://schema.org','@type':'FAQPage',mainEntity:f.faqs.map(x=>({'@type':'Question',name:x.q,acceptedAnswer:{'@type':'Answer',text:x.a}}))})}
+  if(schema){for(const s of schema)head.push(`<script type="application/ld+json">${JSON.stringify(s).replace(/</g,'\\u003c')}<\/script>`);changes.push('Business details for Google'+(schema.some(s=>s['@type']==='FAQPage')?' and FAQ markup':'')+', using only facts found on the page')}
+  const files={};
+  if(fail('robots.txt file')){files['robots.txt']=`User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;changes.push('robots.txt file (lets Google in and points it to your sitemap)')}
+  if(fail('Sitemap')){const today=new Date().toISOString().slice(0,10);const urls=[url,...f.links.map(l=>l.url).filter(u=>u!==url)].slice(0,50);files['sitemap.xml']=`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u=>`  <url><loc>${xe(u)}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`;changes.push(`sitemap.xml listing ${urls.length} page${urls.length>1?'s':''} found on the site`)}
+  if(fail('AI guide file (llms.txt)')){files['llms.txt']=`# ${name}\n\n> ${desc||title}\n\n## Main pages\n${[{url,text:'Home'},...f.links.filter(l=>l.url!==url&&l.text)].slice(0,20).map(l=>`- [${l.text}](${l.url})`).join('\n')}\n${f.tel||f.mail?`\n## Contact\n${f.mail?'- Email: '+f.mail+'\n':''}${f.tel?'- Phone: '+f.tel+'\n':''}`:''}`;changes.push('llms.txt file (a short guide for AI tools like ChatGPT)')}
+  const alts=f.noAlt.map(src=>{const nm=decodeURIComponent(src.split('/').pop().split('?')[0]).replace(/\.[a-z0-9]+$/i,'').replace(/[-_]+/g,' ').replace(/\b(img|image|dsc|photo|copy|final|\d{3,})\b/gi,'').replace(/\s+/g,' ').trim();return {src,guess:nm.length>3?nm[0].toUpperCase()+nm.slice(1):''}});
+  return {head,files,alts,changes,lang:!f.lang,title,desc,platform:f.platform,url};
+}
+function fixedHTML(src,fx){
+  let h=src;const tags=fx.head.join('\n');
+  const strip=(re)=>{h=h.replace(re,'')};
+  if(fx.head.some(t=>t.startsWith('<title>')))strip(/<title[^>]*>[\s\S]*?<\/title>/i);
+  if(fx.head.some(t=>t.startsWith('<meta name="description"')))strip(/<meta[^>]+name=["']description["'][^>]*>/ig);
+  if(fx.lang)h=h.replace(/<html(?![^>]*\slang=)([^>]*)>/i,'<html lang="en"$1>');
+  if(tags){if(/<\/head>/i.test(h))h=h.replace(/<\/head>/i,tags+'\n</head>');else if(/<head[^>]*>/i.test(h))h=h.replace(/<head[^>]*>/i,m=>m+'\n'+tags);else h=tags+'\n'+h}
+  return h;
+}
+// tiny zip writer (stored, no compression)
+function makeZip(files){
+  const enc=new TextEncoder(),crcT=[...Array(256)].map((_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0});
+  const crc=b=>{let c=0xFFFFFFFF;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+  const parts=[],cd=[];let off=0;const u16=v=>[v&255,(v>>8)&255],u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255];
+  for(const [name,text] of Object.entries(files)){const nb=enc.encode(name),db=enc.encode(text),c=crc(db);
+    const lh=new Uint8Array([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(c),...u32(db.length),...u32(db.length),...u16(nb.length),...u16(0)]);
+    parts.push(lh,nb,db);cd.push(new Uint8Array([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(c),...u32(db.length),...u32(db.length),...u16(nb.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nb);off+=lh.length+nb.length+db.length}
+  const cdLen=cd.reduce((s,x)=>s+x.length,0),n=Object.keys(files).length;
+  return new Blob([...parts,...cd,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(n),...u16(n),...u32(cdLen),...u32(off),0,0])],{type:'application/zip'});
+}
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+const PASTE_HELP={
+  wordpress:['WordPress','Title and description: in an SEO plugin (Yoast or Rank Math), open the page and paste them into its SEO title and Meta description boxes.','Other head code: install the free WPCode plugin, open Code Snippets → Header & Footer, and paste the code into Header.','robots.txt and llms.txt: Yoast → Tools → File editor (robots.txt), or upload the files to your site’s main folder with your host’s file manager. Yoast and Rank Math make the sitemap for you; turn it on in their settings.'],
+  wix:['Wix','Title and description: open the page → SEO basics, and paste them in.','Other head code: Settings → Custom code → Add custom code, choose “Head” and “All pages”.','Wix makes robots.txt and the sitemap for you. You can edit robots.txt under SEO Tools → Robots.txt editor. Wix doesn’t allow an llms.txt file yet.'],
+  squarespace:['Squarespace','Title and description: Pages → the page’s settings (gear) → SEO.','Other head code: Settings → Advanced → Code Injection → Header.','Squarespace makes robots.txt and the sitemap for you and doesn’t allow your own files at the main address.'],
+  shopify:['Shopify','Title and description: Online Store → Preferences (home page), or each page’s “Search engine listing”.','Other head code: Online Store → Themes → Edit code → theme.liquid, paste just before </head>.','Shopify makes robots.txt and the sitemap for you.'],
+  webflow:['Webflow','Title and description: page settings → SEO settings.','Other head code: page settings → Custom code → Inside <head> tag.','Webflow makes the sitemap for you (Site settings → SEO). robots.txt is in Site settings → SEO too.'],
+  other:['Hand-coded or other sites','Paste the head code inside the page’s <head> section, replacing any old title or description tag.','Upload robots.txt, sitemap.xml and llms.txt to the main folder of the site, so they open at yoursite.com/robots.txt and so on.','Using a site builder? Look for “SEO settings” for the title and description and “Custom code” or “Header code” for the rest.']};
+function seoFixHTML(d,fx){
+  if(!fx)return '<div class="note">Run the check again to make fixes for this report.</div>';
+  const files=Object.keys(fx.files),nothing=!fx.head.length&&!files.length&&!fx.alts.length&&!fx.lang;
+  if(nothing)return `<div class="note" style="background:#D8F7EC;border-color:#9fdcc6">${mascot('yay',40)} Nothing here can be fixed with code. The remaining items need real content (more words, headings, links or reviews). See “Fix these first”.</div>`;
+  const order=[fx.platform,...Object.keys(PASTE_HELP).filter(k=>k!==fx.platform)];
+  const canFile=S.seoPage&&S.seoPage.url===d.url;
+  return `<div style="display:grid;gap:12px">
+   <p style="margin:0">Here are your fixes, made only from what’s on the page. Nothing changes on the website until you (or whoever runs the site) paste them in.</p>
+   <ul style="margin:0;padding-left:20px">${fx.changes.map(c=>`<li>${esc(c)}</li>`).join('')}${fx.lang?'<li>Language tag on the page (<code>&lt;html lang="en"&gt;</code>)</li>':''}</ul>
+   ${fx.head.length?`<div><b>1. Code for the page’s head</b><pre class="code" id="fxHead">${esc(fx.head.join('\n'))}</pre><button class="btn sm" data-fxcp="head">Copy head code</button></div>`:''}
+   ${files.map((n,i)=>`<div><b>${fx.head.length?i+2:i+1}. ${esc(n)}</b> <span class="small muted">save as a file named ${esc(n)}</span><pre class="code">${esc(fx.files[n])}</pre><button class="btn sm" data-fxfile="${esc(n)}">Copy</button></div>`).join('')}
+   ${fx.alts.length?`<div><b>Images missing a description</b> <span class="small muted">check each one: Bolt can’t see the pictures, so these guesses come from the file names</span><div style="display:grid;gap:6px;margin-top:6px">${fx.alts.map((a,i)=>`<div class="row" style="align-items:center;gap:8px"><img src="${esc(a.src)}" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:8px;background:#eee" loading="lazy" referrerpolicy="no-referrer"><input data-alt="${i}" value="${esc(a.guess)}" placeholder="Describe this picture in a few words" style="flex:1;min-width:180px"></div>`).join('')}</div><button class="btn sm" id="fxAltCp" style="margin-top:6px">Copy image descriptions</button></div>`:''}
+   <div class="row"><button class="btn go" id="fxZip">Download all fixes (.zip)</button>${canFile?'<button class="btn" id="fxPage">Download the fixed page</button>':''}<button class="btn" id="fxAgain">Check again</button></div>
+   ${canFile?'<p class="small muted" style="margin:0">“Fixed page” is the whole page with the head fixes added. Only use it if your site is plain HTML files. For WordPress, Wix and other builders, paste the head code instead.</p>':''}
+   <details><summary class="small"><b>Where do I paste these?</b></summary><div style="display:grid;gap:8px;margin-top:8px">${order.map(k=>{const [n,...s]=PASTE_HELP[k];return `<div class="small"><b>${esc(n)}${k===fx.platform&&k!=='other'?' (looks like your site)':''}</b><ul style="margin:4px 0;padding-left:20px">${s.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`}).join('')}</div></details></div>`;
+}
+function wireSeoFix(out,d){
+  const box=out.querySelector('#fxBox');if(!box)return;const fx=seoFixes(d);
+  out.querySelector('#fxOpen').onclick=()=>{box.innerHTML=seoFixHTML(d,fx);box.hidden=false;out.querySelector('#fxOpen').hidden=true;
+    box.querySelector('[data-fxcp]')&&(box.querySelector('[data-fxcp]').onclick=()=>copy(fx.head.join('\n')));
+    box.querySelectorAll('[data-fxfile]').forEach(x=>x.onclick=()=>copy(fx.files[x.dataset.fxfile]));
+    const altText=()=>fx.alts.map((a,i)=>{const v=(box.querySelector(`[data-alt="${i}"]`)||{}).value||'';return v.trim()?`${a.src}\n  alt="${v.trim().replace(/"/g,'&quot;')}"`:''}).filter(Boolean).join('\n\n');
+    box.querySelector('#fxAltCp')&&(box.querySelector('#fxAltCp').onclick=()=>{const t=altText();t?copy(t):toast('Type a description for at least one picture first.')});
+    box.querySelector('#fxZip').onclick=()=>{const z={...fx.files};if(fx.head.length)z['head-code.html']=fx.head.join('\n')+'\n';const at=altText();if(at)z['image-descriptions.txt']=at+'\n';
+      if(S.seoPage&&S.seoPage.url===d.url)z['fixed-page.html']=fixedHTML(S.seoPage.html,fx);
+      z['READ-ME.txt']=`SEO fixes for ${d.url}\nMade by Bolt on ${new Date().toLocaleDateString()}\n\nWhat's included:\n${fx.changes.map(c=>'- '+c).join('\n')}\n\nHow to use them:\n${PASTE_HELP[fx.platform].slice(1).map(s=>'- '+s).join('\n')}\n\nWhen you're done, run the SEO check in Bolt again to see your new score.\n`;
+      saveBlob(makeZip(z),'seo-fixes-'+new URL(d.url).hostname+'.zip');toast('Fixes downloaded')};
+    box.querySelector('#fxPage')&&(box.querySelector('#fxPage').onclick=()=>saveBlob(new Blob([fixedHTML(S.seoPage.html,fx)],{type:'text/html'}),'fixed-page.html'));
+    box.querySelector('#fxAgain').onclick=()=>{S.tool='seo';S.seoUrl=d.url;S.seoPaste='';S.results=null;renderPanel();renderResults();setTimeout(()=>{const g=$('#goBtn');if(g)g.click()},50);toast('Checking again. If the site blocks Bolt, paste the new page code.',6000)};
+  };
 }
 
 /* ---------- Ask Bolt helper ---------- */
 const HELP_GUIDE=`Bolt is an AI marketing app by Zeus One for small businesses and agencies. Screens (top menu): Create, Calendar, Find clients, Brands. Settings and Sign out are top right on the website.
 - Start: add a brand by pasting its website; Bolt learns the voice, colors, fonts, products and photos. Switch brands with the brand dropdown at the top. Brands > a brand lets you edit details, upload a logo and photos, pick social accounts, and choose "I approve each post" or "Post automatically".
-- Create tiles: Social posts (pick platforms Instagram, Facebook, LinkedIn, X, TikTok, Google Business; 3, 6 or 9 posts with images), Ads (Facebook and Instagram, or Google search ads), Emails (a short series), Blog article (SEO article), SEO check (score a website, easy fixes, tips for Google and AI search), Reply to a review (paste a Google review, pick stars, copy the reply into Google), Plan my month (30 days of posts on the calendar). Today's ideas gives fresh ideas daily.
+- Create tiles: Social posts (pick platforms Instagram, Facebook, LinkedIn, X, TikTok, Google Business; 3, 6 or 9 posts with images), Ads (Facebook and Instagram, or Google search ads), Emails (a short series), Blog article (SEO article), SEO check (score a website, easy fixes, tips for Google and AI search; tap "Make my fixes" in the report to get ready-to-paste head code, robots.txt, sitemap.xml, llms.txt and image descriptions, or download them all as a .zip, plus a fixed page for plain HTML sites. Nothing on the website changes until the person pastes them in.), Reply to a review (paste a Google review, pick stars, copy the reply into Google), Plan my month (30 days of posts on the calendar). Today's ideas gives fresh ideas daily.
 - Open any post to edit the caption, change the image (Try another layout / Try another photo / AI image), set the date and time under "When to post", then "Approve & schedule" or "Post now". "Make a video (Reels/TikTok)" makes a 12-second vertical video you can download or send to Instagram, Facebook or TikTok.
 - Posting works through Buffer (free plan: 3 accounts, 10 scheduled posts at a time). Setup: in Buffer go to Settings > API, create a key named Bolt, paste it in Bolt's Settings. Connect social accounts at publish.buffer.com (Manage Channels), then in Bolt go to Brands > Social accounts > Load my Buffer accounts and pick each account. Google Business Profile can be connected in Buffer too (images only, no video).
 - Calendar shows posts by day: yellow = needs your OK, green = approved, blue = scheduled in Buffer. Click a post to edit, pull it back, or reschedule.
@@ -1334,6 +1435,7 @@ Up to 8 fixes, biggest impact first. Base everything on the data; don't invent n
 }
 function seoHTML(d){const ai=d.ai||{};const fails=d.checks.filter(c=>!c.pass),passes=d.checks.filter(c=>c.pass);
   return `<div class="card" style="display:grid;gap:16px"><div class="score"><b style="color:${d.score>=80?'var(--ok)':d.score>=55?'var(--warn)':'#d33'}">${d.score}</b><div><h2>SEO score for ${esc(new URL(d.url).hostname)}</h2><p style="margin:4px 0 0">${esc(ai.summary||'')}</p></div></div>
+  ${d.facts?`<div class="card" style="background:#FFFBEA;border-color:#FFD21F;display:grid;gap:10px"><div class="row" style="justify-content:space-between;align-items:center"><div><h3 style="margin:0">Fix these for me</h3><span class="small muted">Bolt writes the code and files for the fixes it can make.</span></div><button class="btn go" id="fxOpen">Make my fixes</button></div><div id="fxBox" hidden></div></div>`:''}
   ${(ai.fixes||[]).length?`<div style="display:grid;gap:10px"><h3>Fix these first</h3>${ai.fixes.map(f=>`<div class="fix ${esc(f.priority)}"><b>${esc(f.issue)}</b> <span class="small muted">${esc(f.priority)} priority</span><div class="small">${esc(f.why)}</div><div class="small"><b>How:</b> ${esc(f.how)}</div></div>`).join('')}</div>`:''}
   ${ai.newTitle?`<div style="display:grid;gap:6px"><h3>Better title and Google description</h3><div><b>Title</b> <span class="small muted">${String(ai.newTitle).length}/60</span><br>${esc(ai.newTitle)}</div><div><b>Description</b> <span class="small muted">${String(ai.newDescription||'').length}/155</span><br>${esc(ai.newDescription)}</div><div><button class="btn sm" data-cp="meta">Copy both</button></div></div>`:''}
   ${(ai.aiSearch||[]).length?`<div><h3>Get found by AI search (ChatGPT, Google AI)</h3><ul>${ai.aiSearch.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}
@@ -1377,7 +1479,7 @@ function renderResults(){
     return;
   }
   if(r.tool==='seo'){out.innerHTML=`<div class="row" style="justify-content:space-between;margin:8px 0 12px"><h2>Report</h2><button class="btn" id="saveIt">Save report</button></div>`+seoHTML(d);
-    out.querySelector('[data-cp]')&&(out.querySelector('[data-cp]').onclick=()=>copy(`Title: ${d.ai.newTitle}\nDescription: ${d.ai.newDescription}`));
+    out.querySelector('[data-cp]')&&(out.querySelector('[data-cp]').onclick=()=>copy(`Title: ${d.ai.newTitle}\nDescription: ${d.ai.newDescription}`));wireSeoFix(out,d);
     $('#saveIt').onclick=async e=>{await put('saved',{id:rid(),brandId:b.id,tool:'seo',title:'SEO check: '+new URL(d.url).hostname+' ('+d.score+')',data:d,createdAt:Date.now()});e.target.textContent='Saved ✓';e.target.disabled=true};return}
   let html='';let copyAll='';
   if(r.tool==='google'){html=list.map((a,i)=>`<div class="card" style="display:grid;gap:10px"><h3>Ad ${i+1}${a.theme?' · '+esc(a.theme):''}</h3><div><b>Headlines</b>${(a.headlines||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>30?'warn':'muted'}">${h.length}/30</span></div>`).join('')}</div><div><b>Descriptions</b>${(a.descriptions||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>90?'warn':'muted'}">${h.length}/90</span></div>`).join('')}</div></div>`).join('');copyAll=list.map(a=>'HEADLINES\n'+(a.headlines||[]).join('\n')+'\n\nDESCRIPTIONS\n'+(a.descriptions||[]).join('\n')).join('\n\n---\n\n')}
