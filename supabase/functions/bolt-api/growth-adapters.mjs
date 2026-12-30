@@ -336,9 +336,11 @@ function stepthroughRequestOptions(fetcher, resolve, https) {
     const headers = {"User-Agent":"BoltGrowthBot/1.0", "Accept":"application/json", ...(data?{"Content-Type":"application/json"}:{})};
     const body = data ? JSON.stringify(data) : null;
     if (!permittedStepthroughUrl(url,method)) throw new Error("Invalid Stepthrough API route.");
-    if (!fetcher) return pinnedHttpsRequest(url,{method,headers,body,resolve,https,maxBytes:100000,stepthrough:true});
-    await assertPublicDns(url,resolve);
-    const res = await fetcher(url,{method,headers,...(body?{body}:{}),redirect:"error",signal:AbortSignal.timeout(10000)});
+    if (!fetcher && method==="POST") return pinnedHttpsRequest(url,{method,headers,body,resolve,https,maxBytes:100000,stepthrough:true});
+    // The public, credential-free GET is an exact fixed provider endpoint (not a discovered URL).
+    // Native edge fetch avoids node:https/DNS compatibility problems; POST remains DNS-pinned.
+    if(fetcher)await assertPublicDns(url,resolve);
+    const res = await (fetcher||fetch)(url,{method,headers,...(body?{body}:{}),redirect:"error",signal:AbortSignal.timeout(10000)});
     return {status:res.status,ok:res.ok,text:await readBoundedText(res,100000)};
   };
 }

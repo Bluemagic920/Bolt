@@ -1,3 +1,4 @@
+import { createNamecheapMailbox } from "./growth-namecheap.mjs";
 import {
   PRICE, LIMIT, clean, hostOf, publicHttps, externalSite, makeQueries, opportunityRows,
   visibilityScore, canReserve, markBacklink, validateProductProfile, classifyOpportunity,
@@ -27,6 +28,7 @@ export function createGrowth(db,env,dependencies={}) {
   const resolve=dependencies.resolve;
   const https=dependencies.https;
   const registry=dependencies.registry;
+  const namecheap=createNamecheapMailbox(db,env,{fetcher:fetcher||fetch});
   async function logActivity(uid,id,actor,eventType,summary,details={}) {
     try{
       await db`insert into public.bolt_growth_activity_logs(user_id,brand_id,actor,event_type,summary,details)
@@ -230,8 +232,20 @@ export function createGrowth(db,env,dependencies={}) {
     return {
       brand:b,site,siteChanged:!!stored&&!site,settings:s,meter:m,limits:LIMIT,month:monthExpr,
       providers:{enabled:providers.enabled(),search:providers.searchConfigured,ai:providers.aiConfigured,verification:env("BOLT_GROWTH_VERIFY_ENABLED")==="true"},
-      opportunities,links,drafts,runs,product,submissions,approvals,emailEvents,activityLogs,metrics
+      opportunities,links,drafts,runs,product,submissions,approvals,emailEvents,activityLogs,metrics,mailbox:await namecheap.status(uid)
     };
+  }
+  async function pollNamecheap(uid,id,site){
+    if(id!=="zeusone"||site.website!=="https://zeusone.profitharborai.com/")throw err("Mailbox is restricted to the Zeus One pilot.","bad_request");
+    await requireEnabled(uid);
+    const hosts=await db`select distinct directory_key from public.bolt_growth_submissions where user_id=${uid} and brand_id=${id}`;
+    const result=await namecheap.poll(uid,hosts.map(x=>x.directory_key));
+    if(result.state==="connected"){
+      await requireEnabled(uid);
+      const ingested=await ingestBusinessEmails(uid,id,site,result.messages,{trusted:false});
+      return {state:result.state,processed:ingested.processed};
+    }
+    return {state:result.state,processed:0};
   }
   async function handle(uid,body) {
     await owner(uid); const id=body.brandId, action=body.action;
@@ -424,7 +438,17 @@ export function createGrowth(db,env,dependencies={}) {
       await logActivity(uid,id,"owner","approval_resolved",`Approval ${body.decision}: ${appr.title}`,{approvalId,decision:body.decision,publishedUrl,markSubmitted:!!body.markSubmitted});
       return {ok:true,decision:body.decision};
     }
+    if(action==="growth_email_disconnect"){
+      if(!isZeusOnePilot(id,site.website)||body.confirm!==true)throw err("Confirm disconnecting the Zeus One mailbox.","bad_request");
+      return namecheap.disconnect(uid);
+    }
     if(action==="growth_email_poll"){
+      if(namecheap.configured()){
+        const r=await pollNamecheap(uid,id,site);
+        if(r.state==="idle")throw err("Mailbox already checked recently or requires reauthorization.","cooldown");
+        if(r.state!=="connected")throw err("Namecheap mailbox unavailable or needs reauthorization.","paused");
+        return r;
+      }
       const mailboxUrl=env("BOLT_MAILBOX_API_URL"), readToken=env("BOLT_MAILBOX_READ_TOKEN");
       if(!mailboxUrl||!readToken)throw err("Read-only business mailbox integration is not configured.","paused");
       const messages=await fetchMailboxMessages({
@@ -809,7 +833,11 @@ export function createGrowth(db,env,dependencies={}) {
       order by q.next_retry_at limit 1`.catch(()=>[]));
     if(statusDue)try{directoryState=await pollStepthrough(statusDue.user_id,statusDue.brand_id,statusDue.id);}catch{directoryState="unavailable";}
     const mailboxUrl=env("BOLT_MAILBOX_API_URL"), readToken=env("BOLT_MAILBOX_READ_TOKEN");
-    if(env("BOLT_MAILBOX_AUTO_ENABLED")==="true" && mailboxUrl && readToken){
+    if(env("BOLT_MAILBOX_AUTO_ENABLED")==="true" && namecheap.configured()){
+      const mailSite=row(await db`select s.user_id,s.brand_id,s.website from public.bolt_growth_sites s join public.bolt_growth_settings g on g.user_id=s.user_id join public.bolt_accounts a on a.user_id=s.user_id
+        where a.is_owner and g.enabled and g.mode='autonomous' and s.scheduled and s.brand_id='zeusone' and s.website='https://zeusone.profitharborai.com/' limit 1`.catch(()=>[]));
+      if(mailSite)try{const r=await pollNamecheap(mailSite.user_id,mailSite.brand_id,mailSite);mailState=r.state==="connected"?`polled:${r.processed}`:r.state;}catch{mailState="unavailable";}
+    }else if(env("BOLT_MAILBOX_AUTO_ENABLED")==="true" && mailboxUrl && readToken){
       const mailSite=row(await db`select s.user_id,s.brand_id,s.website from public.bolt_growth_sites s join public.bolt_growth_settings g on g.user_id=s.user_id join public.bolt_accounts a on a.user_id=s.user_id
         where a.is_owner and g.enabled and g.mode='autonomous' and s.scheduled and (s.brand_id='zeusone' or s.website like 'https://zeusone.profitharborai.com%') order by s.next_run asc limit 1`.catch(()=>[]));
       if(mailSite){
