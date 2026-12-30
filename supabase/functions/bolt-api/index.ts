@@ -3,7 +3,7 @@
 // (Claude writing, website reading, image generation, Buffer posting).
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { createGrowth } from "./growth.mjs";
+import { createGrowth, runGrowthCron } from "./growth.mjs";
 
 const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const auth = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
@@ -530,14 +530,19 @@ Deno.serve(async (req) => {
       const k = await db`select value from public.bolt_config where key = 'alerts_key'`;
       if (!k[0]?.value || k[0].value !== cronKey) return json({ error: { code: "forbidden", message: "forbidden" } }, 403);
       const cb = await req.clone().json().catch(() => ({}));
+      // A dedicated authenticated Growth request must never wait behind blog/email work.
+      if (cb.growthOnly === true) {
+        const result = await runGrowthCron(growth, Deno.env.get("BOLT_GROWTH_PAID_ENABLED") === "true");
+        return json(result.body, result.status);
+      }
       if (cb.rebuild) { await blogSync([]); return json({ rebuilt: true }); }
       let emails: unknown = null;
       try { emails = await processSeries(); } catch (e: any) { emails = { error: String(e?.message || e) }; }
       const published = await blogPublishDue();
       // Do not prolong or fail the existing blog/email cron response. Supabase's
       // background-task lease keeps the separately metered growth check alive.
-      let growthState = "paused";
-      if (Deno.env.get("BOLT_GROWTH_PAID_ENABLED") === "true") {
+      let growthState = cb.skipGrowth === true ? "separate" : "paused";
+      if (cb.skipGrowth !== true && Deno.env.get("BOLT_GROWTH_PAID_ENABLED") === "true") {
         const runtime = (globalThis as any).EdgeRuntime;
         if (typeof runtime?.waitUntil === "function") {
           runtime.waitUntil(growth.tick().catch(() => { console.warn("Bolt growth check unavailable"); }));

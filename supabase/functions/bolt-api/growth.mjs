@@ -147,9 +147,9 @@ export function createGrowth(db,env,dependencies={}) {
       if(sNow.enabled && sNow.mode==="autonomous" && product?.approved){
         for(const o of ops){
           const q=classifyOpportunity(o,product,existingKeys);
-          if(q.eligibility==="eligible" && !q.isDuplicate && q.feeStatus!=="paid" && q.directoryKey){
+          if(q.eligibility==="eligible" && !q.isDuplicate && q.feeStatus==="free" && q.directoryKey){
             const adapter=resolveDirectoryAdapter(o.url,o);
-            if(adapter.supportsAutomatedSubmit || q.feeStatus==="free"){
+            if(adapter.directoryKey){
               const idem=`${uid}:${id}:${adapter.directoryKey}`;
               await db`insert into public.bolt_growth_submissions(
                 user_id,brand_id,directory_key,directory_name,source_url,intake_route,adapter_key,idempotency_key,status,payload
@@ -726,4 +726,15 @@ export function createGrowth(db,env,dependencies={}) {
     return {state:"checked",scan:scanState,link:linkState,drafts:draftState,submission:submissionState,mail:mailState};
   }
   return {handle,tick,publicError,reserve};
+}
+
+// The dedicated cron caller receives a truthful completion response, not just an acknowledgement.
+export async function runGrowthCron(growth, enabled) {
+  if (!enabled) return { status: 200, body: { growth: { state: "paused" } } };
+  try {
+    return { status: 200, body: { growth: await growth.tick() } };
+  } catch {
+    console.warn("Bolt growth-only check unavailable");
+    return { status: 503, body: { growth: { state: "unavailable" } } };
+  }
 }

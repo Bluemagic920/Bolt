@@ -190,7 +190,8 @@ export function makeExpandedQueries(site, product = {}) {
 
 const LINK_FARM_RE = /\b(?:buy backlinks|cheap backlinks|link farm|pbn|private blog network|free backlinks list|link exchange|reciprocal links?|dofollow links for sale|guest post marketplace|paid link placement)\b/i;
 const PAID_LISTING_RE = /\b(?:listing fee|paid listing|sponsored listing|pay to list|expedited review fee|\$\d+\s*(?:\/|\s*per\s*)?\s*(?:listing|review|submission|month|year)|pricing starts at|upgrade to publish)\b/i;
-const FREE_LISTING_RE = /\b(?:free listing|submit(?:ted)?\s+for\s+free|for\s+free|no\s+fee|free\s+submission|add\s+your\s+(?:tool|product|software|app)\s+free|free\s+directory|free\s+to\s+list)\b/i;
+// Require evidence about submitting/listing a product, not "for free" in product pricing.
+const FREE_LISTING_RE = /\b(?:free\s+(?:(?:basic|standard|vendor|product|software|business)\s+)?(?:listing|submission)\b|submit(?:ted)?\s+for\s+free\b|(?:submit|list|add|register)\s+(?:(?:your|a|an|the)\s+)?(?:[\w-]+\s+){0,4}(?:tool|product|software|app|company|business|listing|service|startup)\s+(?:for\s+)?free\b|no\s+(?:listing|submission|review|vendor registration)\s+(?:fees?|charges?)\b|no\s+(?:fees?|charges?)\s+to\s+(?:submit|list|add|register)\b|free\s+to\s+(?:list|submit)\b)/i;
 const DIRECTORY_INVITE_RE = /\b(?:submit|add (?:your )?(?:tool|product|software|app|company|listing)|list your|get listed|suggest a tool|claim your listing|editorial submission|directory)\b/i;
 const OFF_TOPIC_RE = /\b(?:mythology|greek god|zeus slot|casino|gambling|betting|crypto token|airdrop|minecraft|fortnite|anime)\b/i;
 
@@ -228,11 +229,15 @@ export function classifyOpportunity(item, product = {}, existingKeys = new Set()
   let opportunityType = OPPORTUNITY_TYPES.includes(item.kind) ? item.kind : "directory";
   if (/\b(?:marketplace|app store|integrations)\b/i.test(text)) opportunityType = "marketplace";
   else if (/\b(?:product hunt|launch|betalist|startup directory|indie)\b/i.test(text)) opportunityType = "launch_platform";
+  else if (/\b(?:vs\.?|alternatives?|comparison|compare|top \d+|best )\b/i.test(title)) opportunityType = "comparison";
   else if (/\b(?:accounting|bookkeeping|fintech|invoicing|tax)\b/i.test(text) && /\b(?:directory|list|software)\b/i.test(text)) opportunityType = "industry_directory";
   else if (/\b(?:vs\.?|alternatives?|comparison|compare|top \d+|best )\b/i.test(text)) opportunityType = "comparison";
   else if (/\b(?:partner|partnership|co-marketing|integration)\b/i.test(text)) opportunityType = "partnership";
 
-  const paidMatch = PAID_LISTING_RE.exec(text);
+  // A negated fee ("no listing fee") is not a paid-listing advertisement.
+  // Still reject any other independent paid indicator in the same evidence.
+  const paidMatch = [...text.matchAll(new RegExp(PAID_LISTING_RE.source, "gi"))]
+    .find(match => !/\bno\s+$/i.test(text.slice(0,match.index)));
   if (paidMatch) {
     return {
       opportunityType, eligibility: "ineligible", intakeRoute: "paid_rejected",
