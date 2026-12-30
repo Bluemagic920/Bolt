@@ -3,9 +3,11 @@
 // (Claude writing, website reading, image generation, Buffer posting).
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { createGrowth } from "./growth.mjs";
 
 const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const auth = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
+const growth = createGrowth(db, (name: string) => Deno.env.get(name));
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -531,7 +533,18 @@ Deno.serve(async (req) => {
       if (cb.rebuild) { await blogSync([]); return json({ rebuilt: true }); }
       let emails: unknown = null;
       try { emails = await processSeries(); } catch (e: any) { emails = { error: String(e?.message || e) }; }
-      return json({ published: await blogPublishDue(), emails });
+      const published = await blogPublishDue();
+      // Do not prolong or fail the existing blog/email cron response. Supabase's
+      // background-task lease keeps the separately metered growth check alive.
+      let growthState = "paused";
+      if (Deno.env.get("BOLT_GROWTH_PAID_ENABLED") === "true") {
+        const runtime = (globalThis as any).EdgeRuntime;
+        if (typeof runtime?.waitUntil === "function") {
+          runtime.waitUntil(growth.tick().catch(() => { console.warn("Bolt growth check unavailable"); }));
+          growthState = "scheduled";
+        } else growthState = "unavailable";
+      }
+      return json({ published, emails, growth: { state: growthState } });
     }
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u, error } = await auth.auth.getUser(token);
@@ -595,6 +608,17 @@ Deno.serve(async (req) => {
     }
 
     if (!active(a)) return json({ error: { code: "no_plan", message: "Start your free trial to use Bolt." } }, 402);
+
+    // Owner-only pilot. Keep its metered work separate from legacy marketing quotas.
+    if (String(body.action || "").startsWith("growth_")) {
+      if (!a.is_owner) return json({ error: { code: "forbidden", message: "Growth is currently an owner-only pilot." } }, 403);
+      try { return json({ result: await growth.handle(uid, body) }); }
+      catch (e: any) {
+        const code = ["forbidden", "bad_request", "not_found", "paused", "budget", "cooldown", "conflict", "limit"].includes(e?.code) ? e.code : "unavailable";
+        const status = code === "forbidden" ? 403 : code === "not_found" ? 404 : ["budget", "cooldown", "limit"].includes(code) ? 429 : code === "unavailable" ? 503 : 400;
+        return json({ error: { code, message: growth.publicError(e) } }, status);
+      }
+    }
 
     if (body.action === "ai") {
       const over = await useQuota(a, "ai");

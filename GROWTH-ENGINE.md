@@ -1,0 +1,46 @@
+# Bolt Growth Center — owner pilot
+
+## Scope
+
+The web app's Growth tab is visible only to the owner account. The API independently verifies owner status and scopes every operation by authenticated user and saved brand. This is a cloud pilot for all of the owner's existing brands. It does not change customer billing or existing SEO, marketing, blog or email workflows.
+
+- Discover potential software directories, editorial opportunities, competitor-review pages and unlinked brand mentions through Brave Search. Each card is a search result with its actual source, query, discovery date and owner-recorded workflow state, not a proven backlink or a guaranteed submission opportunity.
+- Save a brand's unbranded search topic and optional competitor. Five searches per scan; a six-hour per-site lease prevents repeated paid scans. In autonomous mode opt in each brand for weekly discovery. The existing authenticated hourly Bolt cron schedules a background check, one due site OR one due enrolled link at a time, in due-date order. Crashes hold a lease and delayed retry; partial/error states never count as a successful result. No new paid cron or machine required.
+- Optional autonomous review-only drafts: at most one article and one editorial/directory pitch per brand in a rolling seven-day window, within the draft budget. Existing Blog Studio handles separately approved publishing. No automatic publishing, directory submission, cold outreach, account creation, fake review, purchased link or bulk link creation. The user may copy a pitch or open a publisher's actual page and record contacting/submitting it. Resend prohibits unsolicited outreach; this module cannot call the mail sender. Integration with a permitted directory API or opted-in outreach service needs an explicit adapter and owner approval.
+- Track explicitly enrolled external HTTPS pages. The checker resolves only public IPv4, connects to that exact IP, validates TLS for the original host, refuses redirects, cookies/credentials, custom ports, private/mixed addresses and compressed/oversized responses; checks robots policy, uses parse5 and verifies a real anchor in static HTML. The checker is gated by a separate server switch until tested in the deployed runtime. Unknown/blocked/challenge pages are not "lost." Two consecutive complete negative checks after a previously verified link mark static loss. JS-rendered links, IPv6-only pages, redirects and protected sites may remain unavailable; unknown is not zero. Links are not purchased or created.
+- Sample AI discoverability using a generic question, retrieved Brave results and the pinned Claude Haiku API model. The measured brand is not supplied to the model separately. A completed cited answer counts as a measured sample; exact brand mentions and matching numbered source citations are distinguished and persisted. This is not a neutral native ChatGPT/Gemini/Perplexity/Claude/Google AI Overviews test and citations are structural, not proof of factual accuracy or endorsement. Additional direct provider adapters are future work, as are broad backlink index data and independent authority metrics. No universal visibility score is asserted. The weekly history is in-app, not emailed.
+- This release deliberately leaves legacy SEO deployment, existing AI-check and billing flows separate. The new feature cannot repair repositories or purchase services.
+
+## Cost and safety
+
+The shared maximum is **$10/UTC calendar month** across all enrolled brands of the owner: $3 research, $4 drafts, $3 AI samples. The owner can lower the ceiling or pause. The server switch also independently pauses growth. No paid invocation if the relevant key is absent, the account is disabled, the owner authorization fails, or the cap is exhausted.
+
+Reservations use integer mills (1/1000 USD) and a PostgreSQL transaction that locks the account's settings and meter rows before recording a charge, then commits before contacting a provider. A failed/uncertain/crashed request keeps the reservation. No retries or refunds in the pilot; gross estimated usage can be higher than the provider invoice. Brave Search reserves 5 mills/request at published $5/1k; Claude Haiku 5.5 reserves 20 mills/request (bounded 12,000 UTF-8 prompt bytes, 900 sample/1,600 draft output tokens, no tools or retries, pricing from current vendor docs). A run reserves at most 45 mills for five searches and one sample, before optional drafts. The cap covers this module's estimated API requests, not other apps, taxes, provider price changes, or legacy Bolt calls. Confirm prices again and configure account-level provider spending controls before turning the server switch on. Existing Brave credits may be shared with other applications; never assume they are available. No provider call was made during development.
+
+The seven new public-schema tables have RLS enabled, no client policies and privileges revoked from public, anon and authenticated. No keys in client state or repository. The server must keep existing JWT/session validation and cron authentication. The owner-only pilot prevents granting paid features to all customers unintentionally. The billing integration for customers is intentionally not included.
+
+## Build and local verification
+
+From repository root:
+
+```sh
+python3 tools/port.py
+node --test tests/growth.test.mjs tests/growth-ui.test.mjs
+node --check tools/growth.js
+node --check supabase/functions/bolt-api/growth-core.mjs
+node --check supabase/functions/bolt-api/growth-providers.mjs
+node --check supabase/functions/bolt-api/growth-verify.mjs
+node --check supabase/functions/bolt-api/growth.mjs
+```
+
+Extract and syntax-check every inline script in generated docs/app/index.html. The Node tests exercise policy and URL validation, provider requests with stubs, exact citation/mention logic, verified static-link state, mocked transactional concurrency, mocked complete discovery workflow and cooldown, UI markup/settings event wiring and authorization. No live PostgreSQL transaction, Deno/Edge bundling, full rendering/browser, or provider end-to-end was executed in the development environment. Initial deployment needs those tests before activation. The existing active bolt-api version was checked against the repository base and matched exactly; a future deployment must repeat the comparison to avoid overwriting out-of-band changes. Existing hourly cron was active on inspection.
+
+## Deployment checklist — only with owner authorization after CI budget reset
+
+1. Recheck main/branch diff and active Edge function source. Do not merge or redeploy if either diverged without review. Preserve export/rollback of old function and existing site. No GitHub workflow/Pages deploy while the owner has an Actions spending hold.
+2. In a disposable/local Supabase instance apply `004_growth_engine.sql`; verify RLS, direct anon/authenticated denials, two concurrent DB clients exhausting a deliberately low cap, user isolation, cooldown, and rollback. Check actual Edge bundling/runtime with local or disposable testing, including Node HTTPS pinning and parse5, and full browser navigation through Growth to Blog Studio. Verify legacy login, Results, blog cron and email series still work.
+3. Apply only the additive schema migration to the authorized existing Bolt project. Deploy bolt-api including its original index.ts and all four growth .mjs files. Keep existing self-authenticating JWT setting. Do not deploy the generated frontend before API readiness. Initially leave both **BOLT_GROWTH_PAID_ENABLED** and **BOLT_GROWTH_VERIFY_ENABLED** unset/false. Confirm old actions, cron, unauthorized Growth rejection and paused owner dashboard. No secrets need to be printed.
+4. Publish the reviewed GitHub Pages app after the Actions hold. In Supabase Edge Function secrets, use the owner's existing approved Brave key as **BRAVE_SEARCH_API_KEY**, and existing **ANTHROPIC_API_KEY**. Do not use another project's key without authorization. Recheck model/rates against vendor documentation. Require explicit owner opt-in and provider cap confirmation before setting **BOLT_GROWTH_PAID_ENABLED=true**; enabling this switch by itself is not consent to run a brand. Both the switch and account opt-in must be on. Keep link verification off until the real deployed runtime proves safe IP pinning, robot handling, complete HTML parsing and unknown/negative states against controlled public fixtures. Then enable **BOLT_GROWTH_VERIFY_ENABLED=true** on approval.
+5. First paid test, after authorization: register Zeus One with generic query "small business bookkeeping software"; manual scan, confirm at most 45 mills reserved, actual source evidence, visibility sample with denominator, no send/publish. Test draft and verify a controlled link as separately authorized. Only then opt in Autonomous mode for selected brands. Confirm the hourly cloud tick and restart-safe state before calling it unattended-ready.
+6. Rollback: set both switches false, revert frontend and redeploy previous bolt-api source; leave additive tables intact for evidence. Do not delete existing records. All new activity defaults off, no change to other websites or customers.
+
