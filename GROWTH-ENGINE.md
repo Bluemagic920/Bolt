@@ -44,3 +44,26 @@ Extract and syntax-check every inline script in generated docs/app/index.html. T
 5. First paid test, after authorization: register Zeus One with generic query "small business bookkeeping software"; manual scan, confirm at most 45 mills reserved, actual source evidence, visibility sample with denominator, no send/publish. Test draft and verify a controlled link as separately authorized. Only then opt in Autonomous mode for selected brands. Confirm the hourly cloud tick and restart-safe state before calling it unattended-ready.
 6. Rollback: set both switches false, revert frontend and redeploy previous bolt-api source; leave additive tables intact for evidence. Do not delete existing records. All new activity defaults off, no change to other websites or customers.
 
+## Zeus One-Only Pilot Deployment Checklist (After Spending Hold)
+
+Do **not** push, merge, deploy, or trigger GitHub Actions until Chris explicitly lifts the spending hold.
+
+1. **Isolated PostgreSQL Migration Verification**
+   - Apply `supabase/migrations/004_growth_engine.sql` and `supabase/migrations/005_backlink_acquisition.sql` to an isolated/disposable PostgreSQL database.
+   - Verify RLS is enabled and all privileges are revoked from `public`, `anon`, and `authenticated` on all 12 growth tables.
+   - Run `node --test tests/growth.test.mjs tests/growth-ui.test.mjs tests/backlink-acquisition.test.mjs` (and with `DATABASE_URL` set against the isolated database).
+2. **Server Environment Flags (Safe Pilot Defaults)**
+   - Keep `BOLT_GROWTH_AUTO_SUBMIT_ENABLED` unset/`false` (manual preparation only until individual directory integrations are verified).
+   - Keep `BOLT_MAILBOX_AUTO_ENABLED` unset/`false` until the read-only mailbox provider is configured and verified.
+   - Keep `BOLT_GROWTH_VERIFY_ENABLED=true` only after confirming `pinnedHttpsRequest` / `verifyBacklink` in the live Edge runtime.
+   - Preserve the shared **$10/UTC month** (`10000` mills) cap across `search` ($3), `draft` ($4), and `visibility` ($3).
+3. **Production Deployment (Project `atjmhdhabonolouuiblm`)**
+   - Apply `005_backlink_acquisition.sql` additively (preserving all existing records).
+   - Deploy `bolt-api` (`index.ts`, `growth.mjs`, `growth-core.mjs`, `growth-providers.mjs`, `growth-verify.mjs`, `growth-adapters.mjs`).
+   - Publish `docs/app/index.html` (rebuilt via `python3 tools/port.py`).
+4. **Zeus One-Only Pilot Activation**
+   - Run `growth_seed_zeus_one` once for `zeusone` to preserve the historical records (`B2B Review Lab`, `The Tool Directory`, `SaaSDirectory.io`) with no invented receipt IDs.
+   - Save and approve the `Zeus One` product profile in Product Library.
+   - Verify non-Zeus-One brands are blocked from autonomous scheduling and queue processing during the pilot.
+   - Confirm manual listing preparation produces `prepared` applications in Approval Center with zero outbound directory POSTs, and manually recorded `publishedUrl` entries remain `editorial_review` until `verifyBacklink` confirms the public anchor.
+

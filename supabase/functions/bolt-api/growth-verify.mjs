@@ -5,7 +5,7 @@ import { resolve4 } from "node:dns/promises";
 import { request } from "node:https";
 import { Buffer } from "node:buffer";
 import { checkServerIdentity } from "node:tls";
-import { publicHttps, publicIPv4, findBacklink, externalSite } from "./growth-core.mjs";
+import { publicHttps, publicIPv4, findBacklink, externalSite, parseRelAttributes } from "./growth-core.mjs";
 const USER_AGENT="BoltGrowthBot/1.0";
 function deadline(p,ms) {
   let timer;
@@ -61,10 +61,12 @@ export async function verifyBacklink(page,website,{read=pinnedRead,parse=null}={
     const u=new URL(safe); const robots=await read(u.origin+"/robots.txt");
     if(!(robots.status===404||robots.status===410||robots.status===200&&robots.type.includes("text/plain")&&robotsAllows(robots.body,u.pathname+u.search)))return {status:"unknown",evidence:{reason:"Robots policy or availability prevents checking."}};
     const r=await read(safe);
-    if(r.status!==200 || !r.type.includes("text/html"))return {status:"unknown",evidence:{reason:"Page unavailable, redirected, or not HTML ("+r.status+")."}};
-    if(/cf-chl-|captcha|verify you are human|attention required/i.test(r.body.slice(0,15000)))return {status:"unknown",evidence:{reason:"Possible challenge page; no loss inferred."}};
+    if(r.status!==200 || !r.type.includes("text/html"))return {status:"unknown",evidence:{httpStatus:r.status,reason:"Page unavailable, redirected, or not HTML ("+r.status+")."}};
+    if(/cf-chl-|captcha|verify you are human|attention required/i.test(r.body.slice(0,15000)))return {status:"unknown",evidence:{httpStatus:r.status,reason:"Possible challenge page; no loss inferred."}};
     const parser=parse || (await import("npm:parse5@7.3.0")).parse;
     const evidence=findBacklink(parser(r.body),safe,website);
-    return evidence?{status:"verified",evidence}:{status:"not_found",evidence:{reason:"No matching anchor on the complete static HTML response."}};
+    return evidence
+      ? {status:"verified",evidence:{...evidence,httpStatus:r.status,relAttributes:parseRelAttributes(evidence.rel)}}
+      : {status:"not_found",evidence:{httpStatus:r.status,reason:"No matching anchor on the complete static HTML response."}};
   }catch{return {status:"unknown",evidence:{reason:"Page could not be safely read or parsed. No loss inferred."}};}
 }
