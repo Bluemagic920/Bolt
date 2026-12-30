@@ -1,17 +1,38 @@
-import { PRICE,LIMIT,clean,publicHttps,externalSite,makeQueries,opportunityRows,visibilityScore,canReserve,markBacklink } from "./growth-core.mjs";
+import {
+  PRICE, LIMIT, clean, hostOf, publicHttps, externalSite, makeQueries, opportunityRows,
+  visibilityScore, canReserve, markBacklink, validateProductProfile, classifyOpportunity,
+  categorizeBusinessEmail, parseRelAttributes, isFreeWebmailHost, isBusinessMailboxRecipient
+} from "./growth-core.mjs";
 import { createProviders } from "./growth-providers.mjs";
 import { verifyBacklink } from "./growth-verify.mjs";
+import {
+  INITIAL_ZEUS_ONE_SUBMISSIONS, resolveDirectoryAdapter,
+  detectSubmissionBlockers, submitWithAdapter, isPermittedSubmissionEndpoint,
+  buildSubmissionPayload, buildManualInstructions, fetchMailboxMessages
+} from "./growth-adapters.mjs";
 
 const err=(message,code="growth")=>Object.assign(new Error(message),{code});
 const row=a=>a[0]||null;
 const monthExpr="UTC calendar month";
 const defaultSettings={enabled:false,mode:"manual",monthly_mills:LIMIT.total};
 const validBrandId=v=>typeof v==="string" && /^[A-Za-z0-9_-]{1,80}$/.test(v);
-const categories=["directory","editorial","competitor","mention"];
-const statuses=["reviewed","submitted","contacted","declined","discovered"];
+const categories=["directory","marketplace","launch_platform","industry_directory","comparison","editorial","partnership","competitor","mention"];
+const statuses=["reviewed","prepared","submitted","acknowledged","editorial_review","published","contacted","declined","rejected","discovered"];
+const approvalDecisions=["approved","rejected","resolved"];
+const isZeusOnePilot=(id,website)=>id==="zeusone" || hostOf(website)==="zeusone.profitharborai.com";
 export function createGrowth(db,env,dependencies={}) {
   const providers=dependencies.providers||createProviders(env);
   const verify=dependencies.verify||verifyBacklink;
+  const fetcher=dependencies.fetcher||null;
+  const resolve=dependencies.resolve;
+  const https=dependencies.https;
+  const registry=dependencies.registry;
+  async function logActivity(uid,id,actor,eventType,summary,details={}) {
+    try{
+      await db`insert into public.bolt_growth_activity_logs(user_id,brand_id,actor,event_type,summary,details)
+        values (${uid},${id},${actor},${clean(eventType,80)},${clean(summary,300)},${db.json(details||{})})`;
+    }catch{ /* non-fatal if migration 005 is not yet applied */ }
+  }
   async function owner(uid,sql=db) {
     const a=row(await sql`select is_owner from public.bolt_accounts where user_id=${uid}`);
     if(a?.is_owner!==true)throw err("Growth is currently an owner-only pilot.","forbidden");
@@ -63,6 +84,7 @@ export function createGrowth(db,env,dependencies={}) {
     await owner(uid);await requireEnabled(uid,scheduled);
     const {brand,site}=await enrolled(uid,id);
     if(scheduled&&!site.scheduled)throw err("Site scheduling is paused.","paused");
+    if(scheduled&&!isZeusOnePilot(id,site.website))throw err("Autonomous scheduling and acquisition are currently restricted to the Zeus One pilot.","paused");
     if(!providers.searchConfigured)throw err("Brave Search key not configured.","paused");
     const queries=makeQueries(site,brand.name),runId=crypto.randomUUID();
     const acquired=await db.begin(async tx=>{
@@ -99,14 +121,47 @@ export function createGrowth(db,env,dependencies={}) {
       if(!checked.some(q=>q.state==="complete"))state="unavailable";
       if(samples.some(s=>s.status!=="measured"))state=state==="complete"?"partial":state;
       const result={started:runId,at:new Date().toISOString(),queries:checked,opportunities:ops.length,samples,visibility:visibilityScore(samples)};
+      const product=row(await db`select * from public.bolt_growth_products where user_id=${uid} and brand_id=${id}`.catch(()=>[]));
+      const existingSubs=await db`select directory_key,source_url from public.bolt_growth_submissions where user_id=${uid} and brand_id=${id}`.catch(()=>[]);
+      const existingKeys=new Set(existingSubs.flatMap(x=>[x.directory_key,x.source_url]).filter(Boolean));
       await db.begin(async tx=>{
         const current=row(await tx`select run_id,website from public.bolt_growth_sites where user_id=${uid} and brand_id=${id} for update`);
         if(current?.run_id!==runId || current.website!==site.website)throw err("Scan lease changed.","conflict");
-        for(const o of ops)await tx`insert into public.bolt_growth_opportunities(user_id,brand_id,source_url,kind,title,snippet,query) values (${uid},${id},${o.url},${o.kind},${o.title},${o.snippet},${o.query})
-          on conflict (user_id,brand_id,source_url) do update set last_seen=now(),title=excluded.title,snippet=excluded.snippet,query=excluded.query`;
+        for(const o of ops){
+          const q=classifyOpportunity(o,product||{name:brand.name,keywords:[]},existingKeys);
+          try{
+            await tx`insert into public.bolt_growth_opportunities(user_id,brand_id,source_url,kind,title,snippet,query,opportunity_type,eligibility,intake_route,fee_status,fee_evidence,relevance_score,qualification_reason,directory_key,is_duplicate)
+              values (${uid},${id},${o.url},${o.kind},${o.title},${o.snippet},${o.query},${q.opportunityType},${q.eligibility},${q.intakeRoute},${q.feeStatus},${q.feeEvidence},${q.relevanceScore},${q.qualificationReason},${q.directoryKey},${q.isDuplicate})
+              on conflict (user_id,brand_id,source_url) do update set last_seen=now(),title=excluded.title,snippet=excluded.snippet,query=excluded.query,
+              opportunity_type=excluded.opportunity_type,eligibility=excluded.eligibility,intake_route=excluded.intake_route,fee_status=excluded.fee_status,
+              fee_evidence=excluded.fee_evidence,relevance_score=excluded.relevance_score,qualification_reason=excluded.qualification_reason,directory_key=excluded.directory_key,is_duplicate=excluded.is_duplicate`;
+          }catch{
+            await tx`insert into public.bolt_growth_opportunities(user_id,brand_id,source_url,kind,title,snippet,query) values (${uid},${id},${o.url},${o.kind},${o.title},${o.snippet},${o.query})
+              on conflict (user_id,brand_id,source_url) do update set last_seen=now(),title=excluded.title,snippet=excluded.snippet,query=excluded.query`;
+          }
+        }
         await tx`update public.bolt_growth_runs set state=${state},result=${tx.json(result)},finished_at=now() where user_id=${uid} and brand_id=${id} and id=${runId}`;
         await tx`update public.bolt_growth_sites set last_scan=now(),last_result=${tx.json(result)},next_run=now()+case when ${state==="complete"} then interval '7 days' else interval '1 day' end,run_id=null,run_until=null where user_id=${uid} and brand_id=${id} and run_id=${runId}`;
       });
+      const sNow=await settings(uid);
+      if(sNow.enabled && sNow.mode==="autonomous" && product?.approved){
+        for(const o of ops){
+          const q=classifyOpportunity(o,product,existingKeys);
+          if(q.eligibility==="eligible" && !q.isDuplicate && q.feeStatus!=="paid" && q.directoryKey){
+            const adapter=resolveDirectoryAdapter(o.url,o);
+            if(adapter.supportsAutomatedSubmit || q.feeStatus==="free"){
+              const idem=`${uid}:${id}:${adapter.directoryKey}`;
+              await db`insert into public.bolt_growth_submissions(
+                user_id,brand_id,directory_key,directory_name,source_url,intake_route,adapter_key,idempotency_key,status,payload
+              ) values (
+                ${uid},${id},${adapter.directoryKey},${adapter.name},${o.url},${adapter.intakeRoute},${adapter.adapterKey},${idem},'queued',${db.json({autoQueued:true})}
+              ) on conflict (user_id,brand_id,directory_key) do nothing`.catch(()=>{});
+              existingKeys.add(adapter.directoryKey);
+            }
+          }
+        }
+      }
+      await logActivity(uid,id,scheduled?"scheduler":"owner","discovery_scan",`Discovery scan finished (${state}): ${ops.length} opportunities`,{runId,state,opportunities:ops.length});
       return {state,result};
     }catch(e){
       await db.begin(async tx=>{
@@ -130,8 +185,16 @@ export function createGrowth(db,env,dependencies={}) {
     if(!l)throw err("Register the page first, or wait six hours between checks.","cooldown");
     const raw=await verify(url,site.website);
     const result=markBacklink(l.ever_verified,raw,l.status);
-    await db`update public.bolt_growth_links set status=${result.status},ever_verified=${result.ever_verified},evidence=${db.json(result.evidence)},checked_at=now(),next_check=now()+case when ${result.status==="unknown"} then interval '1 day' else interval '7 days' end,check_id=null,check_until=null
+    const pubDomain=hostOf(url);
+    const destUrl=result.evidence?.target||"";
+    const relAttrs=result.evidence?.relAttributes||(result.evidence?.rel?parseRelAttributes(result.evidence.rel):"");
+    const httpStatus=Number.isInteger(result.evidence?.httpStatus)?result.evidence.httpStatus:null;
+    await db`update public.bolt_growth_links set status=${result.status},ever_verified=${result.ever_verified},evidence=${db.json(result.evidence)},
+      publishing_domain=${pubDomain},destination_url=${destUrl},rel_attributes=${relAttrs},http_status=${httpStatus},
+      first_verified_at=coalesce(first_verified_at,case when ${result.status==="verified"} then now() else null end),
+      checked_at=now(),next_check=now()+case when ${result.status==="unknown"} then interval '1 day' else interval '7 days' end,check_id=null,check_until=null
       where user_id=${uid} and brand_id=${id} and source_url=${url} and check_id=${checkId}`;
+    await logActivity(uid,id,scheduled?"scheduler":"owner","backlink_checked",`Backlink check for ${pubDomain}: ${result.status}`,{source_url:url,status:result.status,httpStatus,relAttrs});
     return result;
   }
   async function list(uid,id) {
@@ -139,11 +202,36 @@ export function createGrowth(db,env,dependencies={}) {
     const m=row(await db`select search_mills,draft_mills,visibility_mills from public.bolt_growth_meter where user_id=${uid} and month=date_trunc('month',timezone('UTC',now()))::date`)||{search_mills:0,draft_mills:0,visibility_mills:0};
     const stored=row(await db`select * from public.bolt_growth_sites where user_id=${uid} and brand_id=${id}`);
     const site=stored?.website===b.website?stored:null;
-    const opportunities=site?await db`select source_url,kind,title,snippet,query,first_seen,last_seen,status,draft from public.bolt_growth_opportunities where user_id=${uid} and brand_id=${id} order by last_seen desc limit 80`:[];
-    const links=site?await db`select source_url,status,evidence,checked_at,next_check from public.bolt_growth_links where user_id=${uid} and brand_id=${id} order by checked_at desc nulls last,source_url limit 100`:[];
+    const opportunities=site?await db`select source_url,kind,title,snippet,query,first_seen,last_seen,status,draft,opportunity_type,eligibility,intake_route,fee_status,fee_evidence,relevance_score,qualification_reason,directory_key,is_duplicate from public.bolt_growth_opportunities where user_id=${uid} and brand_id=${id} order by last_seen desc limit 80`
+      .catch(async ()=>await db`select source_url,kind,title,snippet,query,first_seen,last_seen,status,draft from public.bolt_growth_opportunities where user_id=${uid} and brand_id=${id} order by last_seen desc limit 80`):[];
+    const links=site?await db`select source_url,status,evidence,checked_at,next_check,publishing_domain,destination_url,publication_date,first_verified_at,rel_attributes,http_status,submission_id from public.bolt_growth_links where user_id=${uid} and brand_id=${id} order by checked_at desc nulls last,source_url limit 100`
+      .catch(async ()=>await db`select source_url,status,evidence,checked_at,next_check from public.bolt_growth_links where user_id=${uid} and brand_id=${id} order by checked_at desc nulls last,source_url limit 100`):[];
     const drafts=site?await db`select id,kind,source_url,data,created_at from public.bolt_growth_drafts where user_id=${uid} and brand_id=${id} order by created_at desc limit 20`:[];
     const runs=site?await db`select state,started_at,finished_at,result from public.bolt_growth_runs where user_id=${uid} and brand_id=${id} order by started_at desc limit 12`:[];
-    return {brand:b,site,siteChanged:!!stored&&!site,settings:s,meter:m,limits:LIMIT,month:monthExpr,providers:{enabled:providers.enabled(),search:providers.searchConfigured,ai:providers.aiConfigured,verification:env("BOLT_GROWTH_VERIFY_ENABLED")==="true"},opportunities,links,drafts,runs};
+    const product=row(await db`select * from public.bolt_growth_products where user_id=${uid} and brand_id=${id}`.catch(()=>[]));
+    const submissions=await db`select * from public.bolt_growth_submissions where user_id=${uid} and brand_id=${id} order by updated_at desc limit 100`.catch(()=>[]);
+    const approvals=await db`select * from public.bolt_growth_approvals where user_id=${uid} and brand_id=${id} order by status='pending' desc, created_at desc limit 100`.catch(()=>[]);
+    const emailEvents=await db`select * from public.bolt_growth_email_events where user_id=${uid} and brand_id=${id} order by received_at desc limit 50`.catch(()=>[]);
+    const activityLogs=await db`select * from public.bolt_growth_activity_logs where user_id=${uid} and brand_id=${id} order by created_at desc limit 50`.catch(()=>[]);
+    const metrics={
+      discovered:opportunities.length,
+      eligible:opportunities.filter(o=>o.eligibility==="eligible").length,
+      prepared:submissions.filter(x=>x.status==="prepared").length,
+      submitted:submissions.filter(x=>["submitted","acknowledged","awaiting_verification","editorial_review","approved"].includes(x.status)).length,
+      pendingApprovals:approvals.filter(a=>a.status==="pending").length,
+      published:submissions.filter(x=>x.status==="published").length,
+      verified:links.filter(l=>l.status==="verified").length,
+      lost:links.filter(l=>l.status==="lost").length,
+      rejected:opportunities.filter(o=>["rejected","declined"].includes(o.status)||o.eligibility==="ineligible").length+submissions.filter(x=>x.status==="rejected").length,
+      spentMills:Number(m.search_mills||0)+Number(m.draft_mills||0)+Number(m.visibility_mills||0),
+      referralVisitors:null,
+      conversions:null
+    };
+    return {
+      brand:b,site,siteChanged:!!stored&&!site,settings:s,meter:m,limits:LIMIT,month:monthExpr,
+      providers:{enabled:providers.enabled(),search:providers.searchConfigured,ai:providers.aiConfigured,verification:env("BOLT_GROWTH_VERIFY_ENABLED")==="true"},
+      opportunities,links,drafts,runs,product,submissions,approvals,emailEvents,activityLogs,metrics
+    };
   }
   async function handle(uid,body) {
     await owner(uid); const id=body.brandId, action=body.action;
@@ -159,6 +247,7 @@ export function createGrowth(db,env,dependencies={}) {
     }
     if(action==="growth_site"){
       const b=await brandFor(uid,id), topic=clean(body.topic,100), competitor=clean(body.competitor,70), scheduled=body.scheduled===true, autoDrafts=scheduled&&body.autoDrafts===true;
+      if(scheduled && !isZeusOnePilot(id,b.website))throw err("Autonomous scheduling and acquisition are currently restricted to the Zeus One pilot.","bad_request");
       try{makeQueries({website:b.website,topic,competitor},b.name);}catch(e){throw err(e.message,"bad_request");}
       const old=row(await db`select website from public.bolt_growth_sites where user_id=${uid} and brand_id=${id}`);
       if(old&&old.website!==b.website)throw err("Brand website changed. Create a new brand to preserve prior evidence.","conflict");
@@ -199,9 +288,372 @@ export function createGrowth(db,env,dependencies={}) {
       const opp=kind==="outreach"&&source?row(await db`select * from public.bolt_growth_opportunities where user_id=${uid} and brand_id=${id} and source_url=${source}`):null;
       if(kind==="outreach"&&!opp)throw err("Choose a discovered opportunity.","not_found");
       return writeDraft(uid,id,kind,brand,site,opp,body.topic);
-
+    }
+    if(action==="growth_product_save"){
+      let p;
+      try{p=validateProductProfile({...body.product,website:body.product?.website||brand.website,name:body.product?.product_name||brand.name});}
+      catch(e){throw err(e.message,"bad_request");}
+      const approved=body.approved===true;
+      const saved=row(await db`insert into public.bolt_growth_products(
+        user_id,brand_id,product_name,website,company_name,short_description,detailed_description,
+        features,pricing_info,trial_info,target_customers,categories,keywords,logo_url,screenshot_urls,
+        contact_email,contact_name,competitors,approved_content,approved,approved_at,updated_at
+      ) values (
+        ${uid},${id},${p.product_name},${p.website},${p.company_name},${p.short_description},${p.detailed_description},
+        ${db.json(p.features)},${p.pricing_info},${p.trial_info},${p.target_customers},${db.json(p.categories)},${db.json(p.keywords)},${p.logo_url},${db.json(p.screenshot_urls)},
+        ${p.contact_email},${p.contact_name},${db.json(p.competitors)},${db.json(p.approved_content)},${approved},${approved?new Date().toISOString():null},now()
+      ) on conflict (user_id,brand_id) do update set
+        product_name=excluded.product_name,website=excluded.website,company_name=excluded.company_name,
+        short_description=excluded.short_description,detailed_description=excluded.detailed_description,
+        features=excluded.features,pricing_info=excluded.pricing_info,trial_info=excluded.trial_info,
+        target_customers=excluded.target_customers,categories=excluded.categories,keywords=excluded.keywords,
+        logo_url=excluded.logo_url,screenshot_urls=excluded.screenshot_urls,contact_email=excluded.contact_email,
+        contact_name=excluded.contact_name,competitors=excluded.competitors,approved_content=excluded.approved_content,
+        approved=excluded.approved,approved_at=case when excluded.approved then coalesce(public.bolt_growth_products.approved_at,now()) else null end,
+        updated_at=now() returning *`);
+      await logActivity(uid,id,"owner",approved?"product_approved":"product_saved",`Product profile ${approved?"approved":"saved"} for ${p.product_name}`,{approved});
+      return saved;
+    }
+    if(action==="growth_product_approve"){
+      const approved=body.approved===true;
+      const updated=row(await db`update public.bolt_growth_products set approved=${approved},approved_at=case when ${approved} then now() else null end,updated_at=now()
+        where user_id=${uid} and brand_id=${id} returning *`);
+      if(!updated)throw err("Save the product profile before approving.","not_found");
+      await logActivity(uid,id,"owner",approved?"product_approved":"product_unapproved",`Product profile approval ${approved?"granted":"revoked"}`);
+      return updated;
+    }
+    if(action==="growth_seed_zeus_one"){
+      if(id!=="zeusone" && hostOf(brand.website)!=="zeusone.profitharborai.com"){
+        throw err("Historical Zeus One records can only be seeded for the Zeus One brand.","bad_request");
+      }
+      let inserted=0;
+      for(const rec of INITIAL_ZEUS_ONE_SUBMISSIONS){
+        const idem=`${uid}:${id}:${rec.directory_key}`;
+        const r=await db`insert into public.bolt_growth_submissions(
+          user_id,brand_id,directory_key,directory_name,source_url,intake_route,adapter_key,idempotency_key,
+          status,receipt_id,receipt_data,submitted_at
+        ) values (
+          ${uid},${id},${rec.directory_key},${rec.directory_name},${rec.source_url},${rec.intake_route},${rec.adapter_key},${idem},
+          ${rec.status},${rec.receipt_id},${db.json(rec.receipt_data)},now()
+        ) on conflict (user_id,brand_id,directory_key) do nothing returning id`;
+        if(r.length)inserted++;
+        await db`update public.bolt_growth_opportunities set is_duplicate=true,eligibility='ineligible',qualification_reason='Already submitted in Zeus One pilot.'
+          where user_id=${uid} and brand_id=${id} and (directory_key=${rec.directory_key} or source_url=${rec.source_url})`.catch(()=>{});
+      }
+      await logActivity(uid,id,"owner","campaign_seeded",`Preserved/seeded ${inserted} Zeus One submission records`);
+      return {ok:true,inserted};
+    }
+    if(action==="growth_queue_submission"){
+      const s=await settings(uid);
+      if(!s.enabled && body.authorized!==true)throw err("Enable growth or explicitly authorize queuing this submission.","paused");
+      if(!source||!externalSite(site.website,source))throw err("Choose an external HTTPS opportunity to queue.","bad_request");
+      const opp=row(await db`select * from public.bolt_growth_opportunities where user_id=${uid} and brand_id=${id} and source_url=${source}`);
+      if(!opp)throw err("Opportunity not found.","not_found");
+      if(["submitted","acknowledged","editorial_review","published"].includes(opp.status))throw err(`Opportunity is already ${opp.status}.`,"conflict");
+      const product=row(await db`select * from public.bolt_growth_products where user_id=${uid} and brand_id=${id}`);
+      const adapter=resolveDirectoryAdapter(source,opp,registry);
+      if(body.adapterEndpoint && !isPermittedSubmissionEndpoint(adapter.directoryKey,body.adapterEndpoint,registry)){
+        throw err("Automated submission endpoint is not on the permitted directory allowlist.","bad_request");
+      }
+      const blocker=detectSubmissionBlockers(opp,product||{});
+      const idem=`${uid}:${id}:${adapter.directoryKey}`;
+      const existing=row(await db`select id,status from public.bolt_growth_submissions where user_id=${uid} and brand_id=${id} and (directory_key=${adapter.directoryKey} or source_url=${source})`);
+      if(existing)throw err(`Directory ${adapter.directoryKey} already has a submission (${existing.status}).`,"conflict");
+      const initialStatus=blocker.blocked?"needs_approval":"queued";
+      const sub=row(await db`insert into public.bolt_growth_submissions(
+        user_id,brand_id,directory_key,directory_name,source_url,intake_route,adapter_key,idempotency_key,status,payload
+      ) values (
+        ${uid},${id},${adapter.directoryKey},${adapter.name},${source},${adapter.intakeRoute},${adapter.adapterKey},${idem},${initialStatus},${db.json({adapterEndpoint:body.adapterEndpoint||null})}
+      ) returning *`);
+      if(blocker.blocked){
+        const draftPayload=product?buildSubmissionPayload(product,opp):{};
+        const manualInstructions=buildManualInstructions(adapter,draftPayload,opp);
+        await db`insert into public.bolt_growth_approvals(
+          user_id,brand_id,submission_id,category,title,description,destination,source_url,processing_mode,proposed_payload,estimated_cost_mills
+        ) values (
+          ${uid},${id},${sub.id},${blocker.approvalCategory},${`Approval needed: ${adapter.name}`},${blocker.reason},${adapter.directoryKey},${source},${adapter.supportsAutomatedSubmit?"authorized_api":"manual"},${db.json({payload:draftPayload,manualInstructions})},0
+        )`;
+      }
+      await logActivity(uid,id,"owner","submission_queued",`Queued ${adapter.name} (${initialStatus})`,{submissionId:sub.id,blocked:blocker.blocked,category:blocker.approvalCategory});
+      return sub;
+    }
+    if(action==="growth_process_queue"){
+      const s=await settings(uid);
+      if(!s.enabled)throw err("Growth is paused. Enable it in settings first.","paused");
+      return processDueSubmission(uid,id,false,body.submissionId||null);
+    }
+    if(action==="growth_approval_resolve"){
+      const approvalId=clean(body.approvalId,80);
+      if(!approvalId||!approvalDecisions.includes(body.decision))throw err("Choose a valid approval decision.","bad_request");
+      const appr=row(await db`select * from public.bolt_growth_approvals where id=${approvalId} and user_id=${uid} and brand_id=${id}`);
+      if(!appr)throw err("Approval item not found.","not_found");
+      if(appr.status!=="pending")throw err("Approval item was already resolved.","conflict");
+      const note=clean(body.resolutionNote,400);
+      const receiptId=clean(body.receiptId,120);
+      const publishedUrl=body.publishedUrl?publicHttps(body.publishedUrl):null;
+      if(body.publishedUrl && (!publishedUrl || !externalSite(site.website,publishedUrl))){
+        throw err("Published URL must be an external public HTTPS URL.","bad_request");
+      }
+      if(body.markSubmitted===true && !receiptId){
+        throw err("Enter the genuine confirmation or receipt ID from the directory before marking submitted.","bad_request");
+      }
+      let verifiedPub=false;
+      if(body.decision!=="rejected" && publishedUrl){
+        await db`insert into public.bolt_growth_links(user_id,brand_id,source_url,publishing_domain,submission_id) values (${uid},${id},${publishedUrl},${hostOf(publishedUrl)},${appr.submission_id||null}) on conflict do nothing`;
+        if(env("BOLT_GROWTH_VERIFY_ENABLED")==="true"){
+          try{
+            const vr=await checkLink(uid,id,publishedUrl,false);
+            verifiedPub=vr?.status==="verified";
+          }catch{verifiedPub=false;}
+        }
+      }
+      await db.begin(async tx=>{
+        await tx`update public.bolt_growth_approvals set status=${body.decision},resolution_note=${note},resolved_at=now(),updated_at=now() where id=${approvalId} and user_id=${uid}`;
+        if(appr.submission_id){
+          if(body.decision==="rejected"){
+            await tx`update public.bolt_growth_submissions set status='rejected',last_error=${note||"Rejected by owner."},updated_at=now() where id=${appr.submission_id} and user_id=${uid}`;
+          }else if(publishedUrl){
+            await tx`update public.bolt_growth_submissions set status=${verifiedPub?"published":"editorial_review"},published_url=${publishedUrl},published_at=case when ${verifiedPub} then now() else null end,receipt_id=coalesce(nullif(${receiptId},''),receipt_id),updated_at=now() where id=${appr.submission_id} and user_id=${uid}`;
+          }else if(body.markSubmitted===true){
+            await tx`update public.bolt_growth_submissions set status='submitted',receipt_id=${receiptId},receipt_data=${tx.json({recordedByOwner:true,note})},submitted_at=now(),updated_at=now() where id=${appr.submission_id} and user_id=${uid}`;
+          }else{
+            await tx`update public.bolt_growth_submissions set status='queued',next_retry_at=now(),lease_id=null,lease_until=null,updated_at=now() where id=${appr.submission_id} and user_id=${uid}`;
+          }
+        }
+      });
+      await logActivity(uid,id,"owner","approval_resolved",`Approval ${body.decision}: ${appr.title}`,{approvalId,decision:body.decision,publishedUrl,markSubmitted:!!body.markSubmitted});
+      return {ok:true,decision:body.decision};
+    }
+    if(action==="growth_email_poll"){
+      const mailboxUrl=env("BOLT_MAILBOX_API_URL"), readToken=env("BOLT_MAILBOX_READ_TOKEN");
+      if(!mailboxUrl||!readToken)throw err("Read-only business mailbox integration is not configured.","paused");
+      const messages=await fetchMailboxMessages({
+        mailboxUrl,readToken,expectedRecipient:env("BOLT_MAILBOX_ADDRESS")||"support@profitharborai.com",fetcher,resolve,https
+      });
+      return ingestBusinessEmails(uid,id,site,messages,{trusted:true});
+    }
+    if(action==="growth_email_ingest"){
+      // Untrusted pasted emails are strictly review-only and never mutate submission or publication state automatically.
+      const emails=Array.isArray(body.emails)?body.emails.slice(0,25):[body];
+      return ingestBusinessEmails(uid,id,site,emails,{trusted:false});
+    }
+    if(action==="growth_emergency_pause"){
+      await db.begin(async tx=>{
+        await tx`insert into public.bolt_growth_settings(user_id,enabled,mode,monthly_mills) values (${uid},false,'manual',${LIMIT.total})
+          on conflict (user_id) do update set enabled=false,updated_at=now()`;
+        await tx`update public.bolt_growth_submissions set status='paused',lease_id=null,lease_until=null,updated_at=now()
+          where user_id=${uid} and brand_id=${id} and status in ('queued','prepared','awaiting_verification')`;
+        await tx`update public.bolt_growth_sites set run_id=null,run_until=null where user_id=${uid} and brand_id=${id}`.catch(()=>{});
+      });
+      await logActivity(uid,id,"owner","emergency_pause","Emergency pause activated; autonomous submissions halted.");
+      return {ok:true,paused:true};
     }
     throw err("Unknown growth action.","bad_request");
+  }
+  async function ingestBusinessEmails(uid,id,site,emails,{trusted=false}={}) {
+    const expectedMailbox=env("BOLT_MAILBOX_ADDRESS")||"support@profitharborai.com";
+    const processed=[];
+    for(const rawEmail of emails){
+      const ev=categorizeBusinessEmail(rawEmail);
+      if(!isBusinessMailboxRecipient(ev.recipient_email,expectedMailbox))continue;
+      const dup=row(await db`select id from public.bolt_growth_email_events where user_id=${uid} and message_id=${ev.message_id}`);
+      if(dup)continue;
+      const senderHost=ev.sender_email.includes("@")?ev.sender_email.split("@")[1].toLowerCase().replace(/^www\./,""):"";
+      const verifiedSender=trusted && rawEmail?.verifiedSender===true && !!senderHost && !isFreeWebmailHost(senderHost);
+      const subs=await db`select id,directory_key,directory_name,source_url,status,receipt_id from public.bolt_growth_submissions where user_id=${uid} and brand_id=${id}`;
+      // Verified emails require exact receipt_id or verified sender domain match; pasted emails are review-only.
+      const match=verifiedSender
+        ? subs.find(x=>(ev.receipt_ref && x.receipt_id && x.receipt_id===ev.receipt_ref) || senderHost===x.directory_key || senderHost.endsWith("."+x.directory_key))
+        : subs.find(x=>(ev.receipt_ref && x.receipt_id && x.receipt_id===ev.receipt_ref) || (senderHost && (senderHost===x.directory_key || senderHost.endsWith("."+x.directory_key))));
+      const domainSafeUrl=match && ev.extracted_url && (hostOf(ev.extracted_url)===match.directory_key || hostOf(ev.extracted_url).endsWith("."+match.directory_key))
+        ? ev.extracted_url : null;
+      const inserted=row(await db`insert into public.bolt_growth_email_events(
+        user_id,brand_id,submission_id,message_id,sender_email,recipient_email,subject,category,extracted_url,snippet,received_at,trusted,processed
+      ) values (
+        ${uid},${id},${match?.id||null},${ev.message_id},${ev.sender_email},${ev.recipient_email},${ev.subject},${ev.category},${domainSafeUrl},${ev.snippet},${ev.received_at},${verifiedSender},true
+      ) returning *`);
+      if(match && !verifiedSender){
+        // Untrusted pasted emails enter Approval Center for review only; never mutate submission or link status.
+        if(["verification_request","info_request","published","approval","rejection"].includes(ev.category)){
+          await db`insert into public.bolt_growth_approvals(
+            user_id,brand_id,submission_id,category,title,description,destination,source_url,processing_mode
+          ) values (
+            ${uid},${id},${match.id},'uncertain_submission',${`Review pasted email (${ev.category}): ${match.directory_name}`},${ev.snippet},${ev.sender_email},${domainSafeUrl||match.source_url},'manual'
+          )`;
+        }
+      }else if(match && verifiedSender){
+        if(ev.category==="acknowledgement"&&["submitted","queued","prepared"].includes(match.status)){
+          await db`update public.bolt_growth_submissions set status='acknowledged',updated_at=now() where id=${match.id}`;
+        }else if(ev.category==="approval"){
+          await db`update public.bolt_growth_submissions set status='approved',updated_at=now() where id=${match.id}`;
+        }else if(ev.category==="rejection"){
+          await db`update public.bolt_growth_submissions set status='rejected',last_error=${ev.snippet},updated_at=now() where id=${match.id}`;
+        }else if(ev.category==="verification_request"||ev.category==="info_request"){
+          await db`update public.bolt_growth_submissions set status='awaiting_verification',verification_status='pending',updated_at=now() where id=${match.id}`;
+          await db`insert into public.bolt_growth_approvals(
+            user_id,brand_id,submission_id,category,title,description,destination,source_url,processing_mode
+          ) values (
+            ${uid},${id},${match.id},${ev.category==="verification_request"?"account_verification":"missing_product_info"},${`${match.directory_name}: ${ev.subject}`},${ev.snippet},${ev.sender_email},${domainSafeUrl||match.source_url},'manual'
+          )`;
+        }else if(ev.category==="published"){
+          // Enroll candidate URL as unverified; only mark published after backlink verification succeeds.
+          const pubUrl=domainSafeUrl && externalSite(site.website,domainSafeUrl) ? domainSafeUrl : null;
+          if(pubUrl){
+            await db`insert into public.bolt_growth_links(user_id,brand_id,source_url,publishing_domain,submission_id) values (${uid},${id},${pubUrl},${hostOf(pubUrl)},${match.id}) on conflict do nothing`;
+            let linkVerified=false;
+            if(env("BOLT_GROWTH_VERIFY_ENABLED")==="true"){
+              try{
+                const vr=await checkLink(uid,id,pubUrl,false);
+                linkVerified=vr?.status==="verified";
+              }catch{ linkVerified=false; }
+            }
+            if(linkVerified){
+              await db`update public.bolt_growth_submissions set status='published',published_url=${pubUrl},published_at=now(),updated_at=now() where id=${match.id}`;
+            }else{
+              await db`update public.bolt_growth_submissions set status='editorial_review',published_url=${pubUrl},updated_at=now() where id=${match.id}`;
+            }
+          }
+        }
+      }
+      await logActivity(uid,id,"email_monitor","email_categorized",`Email (${ev.category}, ${verifiedSender?"verified":"review_only"}) from ${ev.sender_email}`,{emailId:inserted?.id,submissionId:match?.id||null,category:ev.category,verifiedSender});
+      processed.push(inserted||ev);
+    }
+    return {ok:true,processed:processed.length,events:processed};
+  }
+  async function processDueSubmission(uid,id,scheduled=false,targetSubmissionId=null) {
+    if(!providers.enabled())throw err("Growth is paused at server level.","paused");
+    const s=await settings(uid);
+    if(!s.enabled || (scheduled && s.mode!=="autonomous"))throw err("Growth is paused.","paused");
+    const {site}=await enrolled(uid,id);
+    if(!isZeusOnePilot(id,site.website))throw err("Acquisition queue processing is currently restricted to the Zeus One pilot.","bad_request");
+    if(scheduled && !site.scheduled)throw err("Site scheduling is paused.","paused");
+    const product=row(await db`select * from public.bolt_growth_products where user_id=${uid} and brand_id=${id}`);
+    if(!product?.approved)throw err("Product profile must be approved before processing submissions.","paused");
+    const leaseId=crypto.randomUUID();
+    const claimed=await db.begin(async tx=>{
+      const currentSettings=row(await tx`select enabled,mode from public.bolt_growth_settings where user_id=${uid} for update`);
+      if(!currentSettings?.enabled || (scheduled && currentSettings.mode!=="autonomous"))return null;
+      const candidate=targetSubmissionId
+        ? row(await tx`select * from public.bolt_growth_submissions where id=${targetSubmissionId} and user_id=${uid} and brand_id=${id} and status in ('queued','prepared') and attempt_count<max_attempts and (lease_until is null or lease_until<now()) for update skip locked`)
+        : row(await tx`select * from public.bolt_growth_submissions where user_id=${uid} and brand_id=${id} and status='queued' and next_retry_at<=now() and attempt_count<max_attempts and (lease_until is null or lease_until<now()) and (last_attempt_at is null or last_attempt_at<now()-interval '1 hour') order by next_retry_at asc limit 1 for update skip locked`);
+      if(!candidate)return null;
+      return row(await tx`update public.bolt_growth_submissions set lease_id=${leaseId},lease_until=now()+interval '5 minutes',last_attempt_at=now(),updated_at=now()
+        where id=${candidate.id} and user_id=${uid} and (lease_until is null or lease_until<now()) returning *`);
+    });
+    if(!claimed)return {state:"idle"};
+    const opp=row(await db`select * from public.bolt_growth_opportunities where user_id=${uid} and brand_id=${id} and source_url=${claimed.source_url}`)||{source_url:claimed.source_url,title:claimed.directory_name,snippet:"",eligibility:"needs_review",fee_status:"unknown"};
+    const blocker=detectSubmissionBlockers(opp,product||{});
+    if(blocker.blocked){
+      const draftPayload=buildSubmissionPayload(product,opp);
+      const manualInstructions=buildManualInstructions(resolveDirectoryAdapter(claimed.source_url,opp,registry),draftPayload,opp);
+      const transitioned=await db.begin(async tx=>{
+        const upd=await tx`update public.bolt_growth_submissions set status='needs_approval',lease_id=null,lease_until=null,updated_at=now() where id=${claimed.id} and lease_id=${leaseId} returning id`;
+        if(!upd.length)return false;
+        await tx`insert into public.bolt_growth_approvals(user_id,brand_id,submission_id,category,title,description,destination,source_url,processing_mode,proposed_payload)
+          values (${uid},${id},${claimed.id},${blocker.approvalCategory},${`Approval needed: ${claimed.directory_name}`},${blocker.reason},${claimed.directory_key},${claimed.source_url},'manual',${tx.json({payload:draftPayload,manualInstructions})})`;
+        return true;
+      });
+      if(!transitioned)return {state:"lease_lost"};
+      await logActivity(uid,id,scheduled?"scheduler":"adapter","submission_needs_approval",`Paused ${claimed.directory_name}: ${blocker.reason}`,{submissionId:claimed.id,category:blocker.approvalCategory});
+      return {state:"needs_approval",submissionId:claimed.id,category:blocker.approvalCategory};
+    }
+    const rawAdapter=resolveDirectoryAdapter(claimed.source_url,opp,registry);
+    // Keep automatic directory submissions disabled unless explicitly enabled at server level.
+    const autoSubmitAllowed=env("BOLT_GROWTH_AUTO_SUBMIT_ENABLED")==="true";
+    const adapter=autoSubmitAllowed?rawAdapter:{...rawAdapter,supportsAutomatedSubmit:false,adapterKey:"manual_prepared"};
+    // Final pre-flight gate immediately before outbound submission
+    const sPre=await settings(uid);
+    const pPre=row(await db`select approved from public.bolt_growth_products where user_id=${uid} and brand_id=${id}`);
+    if(!providers.enabled()||!sPre.enabled||!pPre?.approved){
+      await db`update public.bolt_growth_submissions set status='paused',lease_id=null,lease_until=null where id=${claimed.id} and lease_id=${leaseId}`.catch(()=>{});
+      return {state:"paused"};
+    }
+    let res;
+    try{
+      res=await submitWithAdapter(adapter,{
+        endpoint:claimed.payload?.adapterEndpoint||claimed.source_url,
+        product,opportunity:opp,idempotencyKey:claimed.idempotency_key,fetcher,resolve,https,registry
+      });
+    }catch(e){
+      res={outcome:"uncertain",status:"uncertain_delivery",error:clean(e?.message||"Adapter error",200),approvalNeeded:{category:"uncertain_submission",title:`Uncertain delivery for ${claimed.directory_name}`,description:clean(e?.message||"Reconcile before retrying.",200),processingMode:"manual",manualInstructions:buildManualInstructions(adapter,buildSubmissionPayload(product,opp),opp)}};
+    }
+    if(res.outcome==="submitted"){
+      const committed=await db.begin(async tx=>{
+        const cs=row(await tx`select enabled from public.bolt_growth_settings where user_id=${uid} for update`);
+        if(!cs?.enabled)return "paused";
+        const upd=await tx`update public.bolt_growth_submissions set status=${res.status},payload=${tx.json(res.payload)},receipt_id=${res.receiptId},receipt_data=${tx.json(res.receiptData)},
+          published_url=${res.publishedUrl||null},published_at=case when ${!!res.publishedUrl} then now() else null end,submitted_at=now(),lease_id=null,lease_until=null,updated_at=now()
+          where id=${claimed.id} and lease_id=${leaseId} returning id`;
+        if(!upd.length)return "lease_lost";
+        await tx`update public.bolt_growth_opportunities set status=${res.status==="acknowledged"?"acknowledged":"submitted"} where user_id=${uid} and brand_id=${id} and source_url=${claimed.source_url}`;
+        if(res.publishedUrl && externalSite(site.website,res.publishedUrl)){
+          await tx`insert into public.bolt_growth_links(user_id,brand_id,source_url,publishing_domain,submission_id) values (${uid},${id},${res.publishedUrl},${hostOf(res.publishedUrl)},${claimed.id}) on conflict do nothing`;
+        }
+        return "ok";
+      });
+      if(committed==="paused"){
+        await db`update public.bolt_growth_submissions set status='paused',lease_id=null,lease_until=null where id=${claimed.id} and lease_id=${leaseId}`.catch(()=>{});
+        return {state:"paused"};
+      }
+      if(committed==="lease_lost")return {state:"lease_lost"};
+      await logActivity(uid,id,scheduled?"scheduler":"adapter","submission_sent",`Submitted to ${claimed.directory_name} (${res.status})`,{submissionId:claimed.id,receiptId:res.receiptId});
+      return {state:res.status,submissionId:claimed.id,receiptId:res.receiptId};
+    }
+    if(res.outcome==="prepared"){
+      const ok=await db.begin(async tx=>{
+        const upd=await tx`update public.bolt_growth_submissions set status='prepared',payload=${tx.json(res.payload)},lease_id=null,lease_until=null,updated_at=now() where id=${claimed.id} and lease_id=${leaseId} returning id`;
+        if(!upd.length)return false;
+        await tx`insert into public.bolt_growth_approvals(user_id,brand_id,submission_id,category,title,description,destination,source_url,processing_mode,proposed_payload)
+          values (${uid},${id},${claimed.id},${res.approvalNeeded.category},${res.approvalNeeded.title},${res.approvalNeeded.description},${claimed.directory_key},${claimed.source_url},'manual',${tx.json({payload:res.payload,manualInstructions:res.approvalNeeded.manualInstructions})})`;
+        return true;
+      });
+      if(!ok)return {state:"lease_lost"};
+      await logActivity(uid,id,scheduled?"scheduler":"adapter","submission_prepared",`Prepared manual application for ${claimed.directory_name}`,{submissionId:claimed.id});
+      return {state:"prepared",submissionId:claimed.id};
+    }
+    if(res.outcome==="uncertain"){
+      const ok=await db.begin(async tx=>{
+        const upd=await tx`update public.bolt_growth_submissions set status='uncertain_delivery',last_error=${res.error||"Uncertain delivery"},payload=${tx.json(res.payload||{})},lease_id=null,lease_until=null,updated_at=now() where id=${claimed.id} and lease_id=${leaseId} returning id`;
+        if(!upd.length)return false;
+        await tx`insert into public.bolt_growth_approvals(user_id,brand_id,submission_id,category,title,description,destination,source_url,processing_mode,proposed_payload)
+          values (${uid},${id},${claimed.id},'uncertain_submission',${res.approvalNeeded.title},${res.approvalNeeded.description},${claimed.directory_key},${claimed.source_url},'manual',${tx.json({payload:res.payload||{},manualInstructions:res.approvalNeeded.manualInstructions})})`;
+        return true;
+      });
+      if(!ok)return {state:"lease_lost"};
+      await logActivity(uid,id,scheduled?"scheduler":"adapter","submission_uncertain",res.approvalNeeded.title,{submissionId:claimed.id});
+      return {state:"uncertain_delivery",submissionId:claimed.id};
+    }
+    if(res.outcome==="needs_approval"){
+      const ok=await db.begin(async tx=>{
+        const upd=await tx`update public.bolt_growth_submissions set status='needs_approval',payload=${tx.json(res.payload)},lease_id=null,lease_until=null,updated_at=now() where id=${claimed.id} and lease_id=${leaseId} returning id`;
+        if(!upd.length)return false;
+        await tx`insert into public.bolt_growth_approvals(user_id,brand_id,submission_id,category,title,description,destination,source_url,processing_mode,proposed_payload)
+          values (${uid},${id},${claimed.id},${res.approvalNeeded.category},${res.approvalNeeded.title},${res.approvalNeeded.description},${claimed.directory_key},${claimed.source_url},${res.approvalNeeded.processingMode},${tx.json({payload:res.payload,manualInstructions:res.approvalNeeded.manualInstructions})})`;
+        return true;
+      });
+      if(!ok)return {state:"lease_lost"};
+      await logActivity(uid,id,scheduled?"scheduler":"adapter","submission_needs_approval",res.approvalNeeded.title,{submissionId:claimed.id,category:res.approvalNeeded.category});
+      return {state:"needs_approval",submissionId:claimed.id,category:res.approvalNeeded.category};
+    }
+    if(res.outcome==="rejected"){
+      const ok=await db.begin(async tx=>{
+        const upd=await tx`update public.bolt_growth_submissions set status='rejected',last_error=${res.error||"Rejected"},lease_id=null,lease_until=null,updated_at=now() where id=${claimed.id} and lease_id=${leaseId} returning id`;
+        if(!upd.length)return false;
+        await tx`update public.bolt_growth_opportunities set status='rejected' where user_id=${uid} and brand_id=${id} and source_url=${claimed.source_url}`;
+        return true;
+      });
+      if(!ok)return {state:"lease_lost"};
+      await logActivity(uid,id,scheduled?"scheduler":"adapter","submission_rejected",`Rejected by ${claimed.directory_name}: ${res.error}`,{submissionId:claimed.id});
+      return {state:"rejected",submissionId:claimed.id};
+    }
+    const attempts=Number(claimed.attempt_count||0)+1;
+    const exhausted=attempts>=Number(claimed.max_attempts||3);
+    const delayHours=Math.min(24,2**(attempts-1));
+    const retryUpd=await db`update public.bolt_growth_submissions set status=${exhausted?"failed":"queued"},attempt_count=${attempts},last_error=${res.error||"Temporary failure"},
+      next_retry_at=now()+(${delayHours} * interval '1 hour'),lease_id=null,lease_until=null,updated_at=now() where id=${claimed.id} and lease_id=${leaseId} returning id`;
+    if(!retryUpd.length)return {state:"lease_lost"};
+    await logActivity(uid,id,scheduled?"scheduler":"adapter",exhausted?"submission_failed":"submission_retry",`${claimed.directory_name}: ${res.error}`,{submissionId:claimed.id,attempts});
+    return {state:exhausted?"failed":"retry",submissionId:claimed.id,attempts};
   }
   async function writeDraft(uid,id,kind,brand,site,opp,topic,scheduled=false) {
     if(opp?.draft)return {kind,data:opp.draft,cached:true};
@@ -233,8 +685,9 @@ export function createGrowth(db,env,dependencies={}) {
     if(!providers.enabled())return {state:"paused"};
     const due=row(await db`select s.user_id,s.brand_id from public.bolt_growth_sites s join public.bolt_growth_settings g on g.user_id=s.user_id join public.bolt_accounts a on a.user_id=s.user_id
       join public.bolt_docs b on b.user_id=s.user_id and b.col='brands' and b.id=s.brand_id
-      where a.is_owner and g.enabled and g.mode='autonomous' and s.scheduled and s.next_run<=now() and (s.run_until is null or s.run_until<now()) and (s.last_attempt is null or s.last_attempt<now()-interval '6 hours') order by s.next_run limit 1`);
-    let scanState="idle",linkState="idle",draftState="idle";
+      where a.is_owner and g.enabled and g.mode='autonomous' and s.scheduled and (s.brand_id='zeusone' or s.website like 'https://zeusone.profitharborai.com%')
+      and s.next_run<=now() and (s.run_until is null or s.run_until<now()) and (s.last_attempt is null or s.last_attempt<now()-interval '6 hours') order by s.next_run limit 1`);
+    let scanState="idle",linkState="idle",draftState="idle",submissionState="idle",mailState="idle";
     if(due){
       try{scanState=(await scan(due.user_id,due.brand_id,true)).state;if(scanState==="complete")draftState=await autoDraft(due.user_id,due.brand_id);}
       catch(e){scanState="paused_or_unavailable";await db`update public.bolt_growth_sites set next_run=now()+interval '1 day' where user_id=${due.user_id} and brand_id=${due.brand_id} and next_run<=now()`.catch(()=>{});}
@@ -242,10 +695,35 @@ export function createGrowth(db,env,dependencies={}) {
     if(!due && env("BOLT_GROWTH_VERIFY_ENABLED")==="true"){
       const l=row(await db`select l.user_id,l.brand_id,l.source_url from public.bolt_growth_links l join public.bolt_growth_sites s on s.user_id=l.user_id and s.brand_id=l.brand_id join public.bolt_growth_settings g on g.user_id=s.user_id join public.bolt_accounts a on a.user_id=s.user_id
         join public.bolt_docs b on b.user_id=s.user_id and b.col='brands' and b.id=s.brand_id
-        where a.is_owner and g.enabled and g.mode='autonomous' and s.scheduled and l.next_check<=now() and (l.check_until is null or l.check_until<now()) order by l.next_check limit 1`);
+        where a.is_owner and g.enabled and g.mode='autonomous' and s.scheduled and (s.brand_id='zeusone' or s.website like 'https://zeusone.profitharborai.com%')
+        and l.next_check<=now() and (l.check_until is null or l.check_until<now()) order by l.next_check limit 1`);
       if(l)try{linkState=(await checkLink(l.user_id,l.brand_id,l.source_url,true)).status;}catch{linkState="unavailable";await db`update public.bolt_growth_links set next_check=now()+interval '1 day' where user_id=${l.user_id} and brand_id=${l.brand_id} and source_url=${l.source_url} and next_check<=now()`.catch(()=>{});}
     }
-    return {state:"checked",scan:scanState,link:linkState,drafts:draftState};
+    if(!due){
+      const dueSub=row(await db`select q.user_id,q.brand_id,q.id from public.bolt_growth_submissions q join public.bolt_growth_settings g on g.user_id=q.user_id join public.bolt_accounts a on a.user_id=q.user_id
+        join public.bolt_growth_products p on p.user_id=q.user_id and p.brand_id=q.brand_id
+        where a.is_owner and g.enabled and g.mode='autonomous' and q.brand_id='zeusone' and p.approved and q.status='queued' and q.next_retry_at<=now() and q.attempt_count<q.max_attempts
+        and (q.lease_until is null or q.lease_until<now()) order by q.next_retry_at asc limit 1`.catch(()=>[]));
+      if(dueSub){
+        try{submissionState=(await processDueSubmission(dueSub.user_id,dueSub.brand_id,true,dueSub.id)).state;}
+        catch{submissionState="unavailable";}
+      }
+    }
+    const mailboxUrl=env("BOLT_MAILBOX_API_URL"), readToken=env("BOLT_MAILBOX_READ_TOKEN");
+    if(env("BOLT_MAILBOX_AUTO_ENABLED")==="true" && mailboxUrl && readToken){
+      const mailSite=row(await db`select s.user_id,s.brand_id,s.website from public.bolt_growth_sites s join public.bolt_growth_settings g on g.user_id=s.user_id join public.bolt_accounts a on a.user_id=s.user_id
+        where a.is_owner and g.enabled and g.mode='autonomous' and s.scheduled and (s.brand_id='zeusone' or s.website like 'https://zeusone.profitharborai.com%') order by s.next_run asc limit 1`.catch(()=>[]));
+      if(mailSite){
+        try{
+          const msgs=await fetchMailboxMessages({
+            mailboxUrl,readToken,expectedRecipient:env("BOLT_MAILBOX_ADDRESS")||"support@profitharborai.com",fetcher,resolve,https
+          });
+          const res=await ingestBusinessEmails(mailSite.user_id,mailSite.brand_id,{website:mailSite.website},msgs,{trusted:true});
+          mailState=`polled:${res.processed}`;
+        }catch{mailState="unavailable";}
+      }
+    }
+    return {state:"checked",scan:scanState,link:linkState,drafts:draftState,submission:submissionState,mail:mailState};
   }
   return {handle,tick,publicError,reserve};
 }
