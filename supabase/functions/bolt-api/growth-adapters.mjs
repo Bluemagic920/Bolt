@@ -51,7 +51,37 @@ export const INITIAL_ZEUS_ONE_SUBMISSIONS = Object.freeze([
 
 // Explicitly permitted directory integrations only.
 // B2B Review Lab automatic submission is disabled until its permitted endpoint and field schema are verified.
+// Official Stepthrough SaaS API (separate from the AI directory). Exact routes only.
+export const STEPTHROUGH_SUBMIT_URL = "https://jlofvdsritonrhigsqjf.supabase.co/functions/v1/saas-submit";
+const STEPTHROUGH_VALIDATE_URL = STEPTHROUGH_SUBMIT_URL + "/validate";
+const STEPTHROUGH_CHECK_URL = STEPTHROUGH_SUBMIT_URL + "/check";
+
+// Generic URLs still reject hosted database/API domains. Only these explicitly
+// documented vendor routes are exempted, with method and query restrictions.
+function permittedStepthroughUrl(value, method) {
+  if (method === "POST" && [STEPTHROUGH_SUBMIT_URL, STEPTHROUGH_VALIDATE_URL].includes(value)) return value;
+  if (method !== "GET") return null;
+  try {
+    const u = new URL(value);
+    const keys = [...u.searchParams.keys()];
+    if (u.username || u.password || u.port || u.hash || u.origin + u.pathname !== STEPTHROUGH_CHECK_URL ||
+      keys.length !== 1 || keys[0] !== "website_url" ||
+      u.searchParams.get("website_url") !== "https://zeusone.profitharborai.com/") return null;
+    return u.href;
+  } catch { return null; }
+}
+
+
 export const PERMITTED_DIRECTORY_ADAPTERS = Object.freeze({
+  "ynteractive.com": Object.freeze({
+    adapterKey: "stepthrough_saas_api",
+    intakeRoute: "api",
+    name: "Stepthrough SaaS directory",
+    allowedSubmitUrls: Object.freeze([STEPTHROUGH_SUBMIT_URL]),
+    defaultSubmitUrl: STEPTHROUGH_SUBMIT_URL,
+    requiresApproval: false,
+    supportsAutomatedSubmit: true
+  }),
   "b2breviewlab.com": {
     adapterKey: "manual_prepared",
     intakeRoute: "manual",
@@ -71,7 +101,7 @@ export const PERMITTED_DIRECTORY_ADAPTERS = Object.freeze({
 });
 
 export function isPermittedSubmissionEndpoint(directoryKey, endpointUrl, registry = PERMITTED_DIRECTORY_ADAPTERS) {
-  const safe = publicHttps(endpointUrl);
+  const safe = publicHttps(endpointUrl) || (directoryKey==="ynteractive.com" && endpointUrl===STEPTHROUGH_SUBMIT_URL ? STEPTHROUGH_SUBMIT_URL : null);
   if (!safe) return false;
   const spec = registry[String(directoryKey || "").toLowerCase()];
   if (!spec || !spec.supportsAutomatedSubmit || !Array.isArray(spec.allowedSubmitUrls) || !spec.allowedSubmitUrls.length) {
@@ -79,7 +109,7 @@ export function isPermittedSubmissionEndpoint(directoryKey, endpointUrl, registr
   }
   const normalizedTarget = new URL(safe).href;
   return spec.allowedSubmitUrls.some(allowed => {
-    const safeAllowed = publicHttps(allowed);
+    const safeAllowed = publicHttps(allowed) || (directoryKey==="ynteractive.com" && allowed===STEPTHROUGH_SUBMIT_URL ? STEPTHROUGH_SUBMIT_URL : null);
     return !!safeAllowed && new URL(safeAllowed).href === normalizedTarget;
   });
 }
@@ -215,8 +245,8 @@ export async function assertPublicDns(targetUrl, resolve = resolve4) {
   return ips[0];
 }
 
-export async function pinnedHttpsRequest(targetUrl, { method = "GET", headers = {}, body = null, resolve = resolve4, https = httpsRequest, maxBytes = 250000 } = {}) {
-  const safe = publicHttps(targetUrl);
+export async function pinnedHttpsRequest(targetUrl, { method = "GET", headers = {}, body = null, resolve = resolve4, https = httpsRequest, maxBytes = 250000, stepthrough = false } = {}) {
+  const safe = publicHttps(targetUrl) || (stepthrough ? permittedStepthroughUrl(targetUrl,method) : null);
   if (!safe) throw new Error("Unsupported URL.");
   const ip = await assertPublicDns(safe, resolve);
   const u = new URL(safe);
@@ -300,7 +330,89 @@ async function readBoundedText(response, maxBytes = 250000) {
 const NEGATIVE_RESPONSE_RE = /\b(?:rejected|declined|failed|not accepted|invalid submission|could not be submitted|error occurred|denied|blocked|payment required|fee required|required field|try again)\b/i;
 const GENUINE_CONFIRMATION_RE = /\b(?:submission received|thank you for submitting|request acknowledged|listing (?:created|submitted|received)|confirmation\s*(?:id|number|#)\s*[:#]?\s*[A-Za-z0-9_-]{4,})\b/i;
 
-export async function submitWithAdapter(adapter, { endpoint = null, product, opportunity, idempotencyKey, fetcher = null, resolve = resolve4, https = httpsRequest, registry = PERMITTED_DIRECTORY_ADAPTERS } = {}) {
+function stepthroughRequestOptions(fetcher, resolve, https) {
+  // Tests can supply fetcher; production uses the DNS-pinned HTTPS implementation.
+  return async (url, method, data = null) => {
+    const headers = {"User-Agent":"BoltGrowthBot/1.0", "Accept":"application/json", ...(data?{"Content-Type":"application/json"}:{})};
+    const body = data ? JSON.stringify(data) : null;
+    if (!permittedStepthroughUrl(url,method)) throw new Error("Invalid Stepthrough API route.");
+    if (!fetcher) return pinnedHttpsRequest(url,{method,headers,body,resolve,https,maxBytes:100000,stepthrough:true});
+    await assertPublicDns(url,resolve);
+    const res = await fetcher(url,{method,headers,...(body?{body}:{}),redirect:"error",signal:AbortSignal.timeout(10000)});
+    return {status:res.status,ok:res.ok,text:await readBoundedText(res,100000)};
+  };
+}
+const stepthroughJson = response => {
+  try {
+    const data=JSON.parse(response.text);
+    return data && typeof data==="object" && !Array.isArray(data) ? data : null;
+  } catch {return null;}
+};
+function stepthroughFeeOrBlock(response) {
+  if (response.status===402 || /\b(?:payment required|listing fee|publishing fee|fee required)\b/i.test(response.text)) return "listing_fee";
+  if ([401,403].includes(response.status) || /\b(?:captcha|verify you are human|login required)\b/i.test(response.text)) return "account_verification";
+  return "uncertain_submission";
+}
+export async function submitStepthrough(adapter,{endpoint,product,opportunity,authorizePost,fetcher=null,resolve=resolve4,https=httpsRequest}={}) {
+  const payload=buildSubmissionPayload(product,opportunity);
+  const review=(category,description,outcome="needs_approval")=>({
+    outcome,status:outcome==="uncertain"?"uncertain_delivery":"needs_approval",payload,error:description,
+    approvalNeeded:{category,title:"Review Stepthrough submission",description,processingMode:"manual",estimatedCostMills:0,manualInstructions:buildManualInstructions(adapter,payload,opportunity)}
+  });
+  // This pilot deliberately supports only the approved Zeus One product and exact known free API.
+  if (endpoint!==STEPTHROUGH_SUBMIT_URL || hostOf(opportunity?.source_url)!=="ynteractive.com" ||
+      !product?.approved || hostOf(payload.website)!=="zeusone.profitharborai.com" ||
+      payload.contactEmail!=="support@profitharborai.com" || opportunity?.eligibility!=="eligible" ||
+      opportunity?.fee_status!=="free" || opportunity?.is_duplicate || !payload.shortDescription) {
+    return review("uncertain_submission","Stepthrough requires an approved, nonduplicate, explicitly free Zeus One opportunity.");
+  }
+  const request=stepthroughRequestOptions(fetcher,resolve,https);
+  const data={tool_name:payload.productName,website_url:payload.website,email:payload.contactEmail,
+    description:payload.shortDescription,category:"Accounting & invoicing",use_case:payload.targetCustomers,via:"ProfitHarbor AI Bolt"};
+  // The provider explicitly documents this endpoint as validation-only; duplicate means never POST again.
+  let pre;
+  try {pre=await request(STEPTHROUGH_VALIDATE_URL,"POST",{...data,dry_run:true});}
+  catch {return review("uncertain_submission","Validation-only request unavailable; no listing submission was sent.");}
+  const valid=stepthroughJson(pre);
+  if (!pre.ok || valid?.ok!==true || valid?.status!=="valid" || valid?.dry_run!==true || valid?.error) {
+    return review(stepthroughFeeOrBlock(pre),valid?.status==="duplicate"?"Directory already has a submission for this website; reconcile receipt instead of resubmitting.":"Free validation did not explicitly succeed; no listing submission was sent.");
+  }
+  // Re-check owner approval, global gate, and lease after network validation, immediately before the only real POST.
+  let authorized=false;
+  try {authorized=typeof authorizePost==="function" && await authorizePost()===true;}catch{}
+  if(!authorized)return review("uncertain_submission","Owner authorization or queue lease changed after validation; no listing submission was sent.");
+  let sent;
+  try {sent=await request(STEPTHROUGH_SUBMIT_URL,"POST",data);}
+  catch {return review("uncertain_submission","Submission response unavailable after POST; reconcile before any retry.","uncertain");}
+  const receipt=stepthroughJson(sent);
+  if(!sent.ok || receipt?.ok!==true || receipt?.status!=="received" || receipt?.error || receipt?.dry_run===true ||
+      !/^[1-9][0-9]{0,18}$/.test(String(receipt?.submission_id??""))) {
+    return review(stepthroughFeeOrBlock(sent),"No genuine received receipt after POST; reconcile with Stepthrough before any retry.","uncertain");
+  }
+  return {outcome:"submitted",status:"awaiting_verification",payload,receiptId:String(receipt.submission_id),
+    receiptData:{source:"official_stepthrough_api",vendor_status:"received",verified:false},
+    publishedUrl:null,
+    approvalNeeded:{category:"account_verification",title:"Stepthrough: confirm listing by email",description:"Wait for the vendor confirmation at the approved business mailbox, verify its sender, and reply if requested. Do not treat the category page as publication.",processingMode:"manual",estimatedCostMills:0}};
+}
+export async function checkStepthroughPublication(website,{fetcher=null,resolve=resolve4,https=httpsRequest}={}) {
+  const safe=publicHttps(website);
+  if(!safe || hostOf(safe)!=="zeusone.profitharborai.com")throw new Error("Only the Zeus One pilot website can be checked.");
+  const url=new URL(STEPTHROUGH_CHECK_URL);
+  url.searchParams.set("website_url",safe);
+  const response=await stepthroughRequestOptions(fetcher,resolve,https)(url.href,"GET");
+  const data=stepthroughJson(response);
+  if(!response.ok || data?.ok!==true || data?.website!==hostOf(safe) || typeof data.listed!=="boolean")return {state:"unknown",listingUrl:null};
+  if(data.listed!==true)return {state:"pending",listingUrl:null};
+  const listing=publicHttps(data.listing_url);
+  if(!listing)return {state:"unknown",listingUrl:null};
+  const loc=new URL(listing);
+  if(!["ynteractive.com","learn.ynteractive.com"].includes(loc.hostname) || !loc.pathname.startsWith("/content/saas/") || loc.search || loc.hash) {
+    return {state:"unknown",listingUrl:null};
+  }
+  return {state:"listed_candidate",listingUrl:listing};
+}
+
+export async function submitWithAdapter(adapter, { endpoint = null, product, opportunity, idempotencyKey, authorizePost, fetcher = null, resolve = resolve4, https = httpsRequest, registry = PERMITTED_DIRECTORY_ADAPTERS } = {}) {
   const payload = buildSubmissionPayload(product, opportunity);
   if (!adapter?.supportsAutomatedSubmit || adapter?.adapterKey === "manual_prepared") {
     return {
@@ -318,7 +430,8 @@ export async function submitWithAdapter(adapter, { endpoint = null, product, opp
     };
   }
 
-  const targetUrl = publicHttps(endpoint || opportunity?.source_url);
+  const requested = endpoint || adapter.defaultSubmitUrl || opportunity?.source_url;
+  const targetUrl = publicHttps(requested) || (adapter.adapterKey==="stepthrough_saas_api" && requested===STEPTHROUGH_SUBMIT_URL ? STEPTHROUGH_SUBMIT_URL : null);
   if (!targetUrl || !isPermittedSubmissionEndpoint(adapter.directoryKey, targetUrl, registry)) {
     return {
       outcome: "needs_approval",
@@ -335,6 +448,9 @@ export async function submitWithAdapter(adapter, { endpoint = null, product, opp
     };
   }
 
+  if(adapter.adapterKey==="stepthrough_saas_api"){
+    return submitStepthrough(adapter,{endpoint:targetUrl,product,opportunity,authorizePost,fetcher,resolve,https});
+  }
   const isJsonApi = adapter.adapterKey === "json_api_directory";
   const headers = {
     "User-Agent": "BoltGrowthBot/1.0",
@@ -549,15 +665,16 @@ export async function fetchMailboxMessages({ mailboxUrl, readToken, expectedReci
   const list = Array.isArray(data?.messages) ? data.messages : Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
   return list
     .slice(0, 50)
-    .filter(m => isBusinessMailboxRecipient(m.to || m.recipient || expectedRecipient, expectedRecipient))
+    .filter(m => isBusinessMailboxRecipient(m.to || m.recipient || "", expectedRecipient))
     .map(m => ({
       messageId: clean(m.messageId || m.id || "", 200),
       from: clean(m.from || m.sender || "", 200),
-      to: clean(m.to || m.recipient || expectedRecipient, 200),
+      to: clean(m.to || m.recipient || "", 200),
       subject: clean(m.subject || "", 300),
       body: clean(m.body || m.text || m.snippet || "", 8000),
       receivedAt: m.receivedAt || m.date || null,
-      verifiedSender: m.spfPass === true || m.dkimPass === true || m.verifiedSender === true
+      // SPF/DKIM pass alone is not alignment with the displayed sender.
+      verifiedSender: m.dmarcPass === true || m.verifiedSender === true
     }))
     .filter(m => m.messageId && m.from);
 }

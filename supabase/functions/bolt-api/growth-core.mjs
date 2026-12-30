@@ -348,11 +348,16 @@ export function categorizeBusinessEmail({ messageId = "", from = "", to = "suppo
     if (safe) urls.push(safe);
   }
   const uniqueUrls = [...new Set(urls)];
-  const refMatch = /(?:receipt|confirmation|submission|reference)\s*(?:id|#|no\.?|number)?\s*[:#]?\s*([A-Za-z0-9_-]{4,64})/i.exec(combined);
+  const refMatch = /(?:receipt|confirmation|submission|reference)\s*(?:id|#|no\.?|number|:)\s*[:#]?\s*([A-Za-z0-9_-]{1,64})/i.exec(combined);
+  // Detect a requested publishing/listing fee before generic editorial approval.
+  // These must be routed to a fee approval, never interpreted as approval to pay.
+  const feeRequested = /\b(?:payment required|fee required|paid plan required|(?:processing|publishing|listing|submission)\s+fee\s+(?:of|is|required)|to complete\s+(?:the|your)\s+listing[\s\S]{0,120}\bfee|(?:go live|publish|listed)[\s\S]{0,55}\b(?:after|upon|of)\s+payment)\b/i.test(combined);
   let category = "unclassified";
-  if (/\b(?:is now live|has been published|listing is live|listing live|published at|published your listing|view your listing)\b/i.test(combined)) {
+  if (feeRequested) {
+    category = "info_request"; // Existing DB enum; feeRequested takes precedence in the approval center.
+  } else if (/\b(?:is now live|has been published|listing is live|listing live|published at|published your listing|view your listing)\b/i.test(combined)) {
     category = "published";
-  } else if (/\b(?:verify your email|confirm your email|verification code|click to verify|confirm your listing|email verification)\b/i.test(combined)) {
+  } else if (/\b(?:verify your email|confirm your email|verification code|click to verify|confirm your listing|email verification|reply to (?:this|the) email to confirm|reply to confirm)\b/i.test(combined)) {
     category = "verification_request";
   } else if (/\b(?:listing (?:was |has been )?approved|submission approved|accepted your listing)\b/i.test(combined)) {
     category = "approval";
@@ -365,10 +370,11 @@ export function categorizeBusinessEmail({ messageId = "", from = "", to = "suppo
   }
   return {
     message_id: clean(messageId, 200) || `email-${Date.now()}`,
-    sender_email: clean(from, 200).toLowerCase(),
+    sender_email: clean(/<([^<>\s]+@[^<>\s]+)>/.exec(String(from))?.[1] || from, 200).toLowerCase(),
     recipient_email: clean(to, 200).toLowerCase() || "support@profitharborai.com",
-    subject: subj,
+    subject: clean(redactSensitiveTokens(subj),300),
     category,
+    feeRequested,
     receipt_ref: refMatch ? clean(refMatch[1], 64) : null,
     extracted_url: uniqueUrls[0] || null,
     extracted_urls: uniqueUrls,
