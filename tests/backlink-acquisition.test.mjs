@@ -623,7 +623,7 @@ test("Audit regression: untrusted pasted emails stay review-only, tokens strippe
           to: "support@profitharborai.com",
           subject: "Your Zeus One listing is live",
           body: "Published at https://b2breviewlab.com/zeus-one",
-          spfPass: true
+          dmarcPass: true
         }]
       });
     },
