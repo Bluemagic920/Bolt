@@ -19,8 +19,6 @@ jobs:
         ports:
           - 5432/tcp
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      DATABASE_URL: postgresql://pilot:pilot-local-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pilot
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Run original audited tests
@@ -49,6 +47,8 @@ jobs:
           SQL
           docker exec -i "$PG_CONTAINER" psql -U pilot -d pilot -v ON_ERROR_STOP=1 < supabase/migrations/005_backlink_acquisition.sql
       - name: Exercise real PostgreSQL transaction and queue code
+        env:
+          DATABASE_URL: postgresql://pilot:pilot-local-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/pilot
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/bolt-pg" --ignore-scripts --no-audit --no-fund --no-save --package-lock=false postgres@3.4.7
