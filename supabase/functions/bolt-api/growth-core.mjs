@@ -382,3 +382,21 @@ export function categorizeBusinessEmail({ messageId = "", from = "", to = "suppo
     received_at: receivedAt || new Date().toISOString()
   };
 }
+
+// A review/approval is not a submission, payment, or confirmation email.
+// In particular, no approval-only action may put an existing receipt back in
+// the submission queue or turn a fee notice into permission to spend.
+export function approvalNextSubmissionStatus(sub,approval,decision){
+  if(!sub)return null;
+  const current=sub.status;
+  if(["published","rejected","paused","blocked"].includes(current))return current;
+  if(approval?.category==="listing_fee"||sub.fee_status==="paid")return "needs_approval";
+  if(current==="uncertain_delivery")return current;
+  const recorded=["submitted","acknowledged","awaiting_verification","editorial_review","approved"].includes(current);
+  if(recorded)return current;
+  if(sub.receipt_id||sub.submitted_at)return sub.verification_status==="pending"?"awaiting_verification":"submitted";
+  if(decision==="rejected"&&approval?.category==="external_publishing")return "rejected";
+  if(approval?.category==="external_publishing"&&approval?.processing_mode==="manual"&&
+    sub.fee_status==="free"&&sub.eligibility==="eligible"&&sub.payload?.productName)return "prepared";
+  return current;
+}
