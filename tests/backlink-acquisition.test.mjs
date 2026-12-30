@@ -104,6 +104,11 @@ function mockDb({ isOwner = true, enabled = true, mode = "autonomous" } = {}) {
     if (q.startsWith("select id,directory_key,directory_name,source_url,status")) {
       return state.submissions.filter(s => s.user_id === vals[0] && s.brand_id === vals[1]);
     }
+    if (q.startsWith("select q.*,o.fee_status,o.eligibility from public.bolt_growth_submissions q")) {
+      const sub=state.submissions.find(x=>x.id===vals[0]&&x.user_id===vals[1]&&x.brand_id===vals[2]);
+      if(!sub)return [];
+      return [{...sub,...(state.opportunities.get(sub.source_url)?{fee_status:state.opportunities.get(sub.source_url).fee_status,eligibility:state.opportunities.get(sub.source_url).eligibility}:{})}];
+    }
     if (q.startsWith("select * from public.bolt_growth_submissions where id=?")) {
       return state.submissions.filter(s => s.id === vals[0] && ["queued", "prepared"].includes(s.status));
     }
@@ -178,6 +183,9 @@ function mockDb({ isOwner = true, enabled = true, mode = "autonomous" } = {}) {
     if (q.startsWith("select * from public.bolt_growth_products")) {
       const p = state.products.get(`${vals[0]}:${vals[1]}`);
       return p ? [p] : [];
+    }
+    if (q.startsWith("update public.bolt_growth_submissions set status=?,updated_at=now()")) {
+      const sub=state.submissions.find(x=>x.id===vals[1]&&x.user_id===vals[2]&&x.brand_id===vals[3]);if(sub)sub.status=vals[0];return [];
     }
     if (q.startsWith("update public.bolt_growth_submissions set status=")) {
       if (q.includes("where id=? and user_id=?")) {
@@ -747,4 +755,34 @@ test("Zeus One pilot final requirements: brand restriction, no invented receipts
   assert.match(sql005, /enable row level security/i);
   assert.match(sql005, /revoke all on/i);
   assert.match(sql005, /'uncertain_delivery'/);
+});
+
+test("Approval-only actions preserve existing receipt, fee hold and manual prepared state; no repeated external submissions",async()=>{
+  const {sql,state}=mockDb();
+  const g=createGrowth(sql,env,{fetcher:async()=>{assert.fail("Approval-only action must never send a request");}});
+  const add=(id,key,status,extra,category,fee,eligible,cost=0)=>{
+    const source="https://"+key+"/submit";
+    state.submissions.push({id,user_id:"u1",brand_id:"zeusone",directory_key:key,source_url:source,status,payload:{productName:"Zeus One"},receipt_id:"",...extra});
+    state.opportunities.set(source,{source_url:source,fee_status:fee,eligibility:eligible});
+    state.approvals.push({id:"ap-"+id,user_id:"u1",brand_id:"zeusone",submission_id:id,category,processing_mode:"manual",status:"pending",estimated_cost_mills:cost,title:"Review"});
+  };
+  add("step","ynteractive.com","awaiting_verification",{receipt_id:"382",verification_status:"pending"},"account_verification","free","ineligible");
+  add("fee","b2breviewlab.com","needs_approval",{},"listing_fee","paid","ineligible");
+  add("priced","paid.example.org","needs_approval",{},"listing_fee","paid","ineligible",9900);
+  add("manual","crozdesk.com","prepared",{},"external_publishing","free","eligible");
+  add("uncertain","other.example.org","uncertain_delivery",{},"uncertain_submission","free","eligible");
+  for(const id of ["step","fee","manual","uncertain"]){
+    const r=await g.handle("u1",{action:"growth_approval_resolve",brandId:"zeusone",approvalId:"ap-"+id,decision:"approved"});
+    assert.equal(r.submissionStatus,state.submissions.find(x=>x.id===id).status);
+  }
+  assert.equal(state.submissions.find(x=>x.id==="step").status,"awaiting_verification");
+  assert.equal(state.submissions.find(x=>x.id==="step").receipt_id,"382");
+  assert.equal(state.submissions.find(x=>x.id==="fee").status,"needs_approval");
+  assert.equal(state.submissions.find(x=>x.id==="manual").status,"prepared");
+  assert.equal(state.submissions.find(x=>x.id==="uncertain").status,"uncertain_delivery");
+  await assert.rejects(()=>g.handle("u1",{action:"growth_approval_resolve",brandId:"zeusone",approvalId:"ap-priced",decision:"approved"}),/paid listing remains on hold/);
+  assert.equal(state.approvals.find(x=>x.id==="ap-priced").status,"pending");
+  await g.handle("u1",{action:"growth_approval_resolve",brandId:"zeusone",approvalId:"ap-manual",decision:"resolved",markSubmitted:true,receiptId:"genuine-receipt-1"});
+  assert.equal(state.submissions.find(x=>x.id==="manual").status,"submitted");
+  assert.equal(state.submissions.find(x=>x.id==="manual").receipt_id,"genuine-receipt-1");
 });

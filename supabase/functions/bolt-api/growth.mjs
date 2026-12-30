@@ -2,7 +2,7 @@ import { createNamecheapMailbox } from "./growth-namecheap.mjs";
 import {
   PRICE, LIMIT, clean, hostOf, publicHttps, externalSite, makeQueries, opportunityRows,
   visibilityScore, canReserve, markBacklink, validateProductProfile, classifyOpportunity,
-  categorizeBusinessEmail, parseRelAttributes, isFreeWebmailHost, isBusinessMailboxRecipient
+  categorizeBusinessEmail, parseRelAttributes, isFreeWebmailHost, isBusinessMailboxRecipient, approvalNextSubmissionStatus
 } from "./growth-core.mjs";
 import { createProviders } from "./growth-providers.mjs";
 import { verifyBacklink } from "./growth-verify.mjs";
@@ -401,42 +401,48 @@ export function createGrowth(db,env,dependencies={}) {
       if(!approvalId||!approvalDecisions.includes(body.decision))throw err("Choose a valid approval decision.","bad_request");
       const appr=row(await db`select * from public.bolt_growth_approvals where id=${approvalId} and user_id=${uid} and brand_id=${id}`);
       if(!appr)throw err("Approval item not found.","not_found");
-      if(appr.status!=="pending")throw err("Approval item was already resolved.","conflict");
-      const note=clean(body.resolutionNote,400);
-      const receiptId=clean(body.receiptId,120);
+      const note=clean(body.resolutionNote,400),receiptId=clean(body.receiptId,120);
       const publishedUrl=body.publishedUrl?publicHttps(body.publishedUrl):null;
-      if(body.publishedUrl && (!publishedUrl || !externalSite(site.website,publishedUrl))){
-        throw err("Published URL must be an external public HTTPS URL.","bad_request");
-      }
-      if(body.markSubmitted===true && !receiptId){
-        throw err("Enter the genuine confirmation or receipt ID from the directory before marking submitted.","bad_request");
-      }
+      const recording=body.decision==="resolved"&&(body.markSubmitted===true||!!publishedUrl);
+      const canResolve=a=>a.status==="pending"||(a.status==="approved"&&a.category==="external_publishing"&&recording);
+      if(!canResolve(appr))throw err("Approval item was already reviewed.","conflict");
+      if(body.publishedUrl&&(!publishedUrl||!externalSite(site.website,publishedUrl)))throw err("Published URL must be an external public HTTPS URL.","bad_request");
+      if(body.markSubmitted===true&&!receiptId&&!publishedUrl)throw err("Enter a genuine directory confirmation ID or public listing URL.","bad_request");
+      if(appr.category==="listing_fee"&&Number(appr.estimated_cost_mills)>0&&body.decision==="approved"&&!recording)
+        throw err("This paid listing remains on hold. Bolt never pays a listing fee or resumes it automatically.","paused");
+      // An explicit receipt or URL is evidence recording, never a repeat submission.
+      const loadSubmission=async sql=>appr.submission_id?row(await sql`select q.*,o.fee_status,o.eligibility from public.bolt_growth_submissions q left join public.bolt_growth_opportunities o
+        on o.user_id=q.user_id and o.brand_id=q.brand_id and o.source_url=q.source_url where q.id=${appr.submission_id} and q.user_id=${uid} and q.brand_id=${id} for update of q`):null;
       let verifiedPub=false;
-      if(body.decision!=="rejected" && publishedUrl){
+      if(body.decision!=="rejected"&&publishedUrl){
+        const sub=await db.begin(loadSubmission);
+        const h=hostOf(publishedUrl);
+        if(!sub||!(h===sub.directory_key||h.endsWith("."+sub.directory_key)))throw err("Listing URL must belong to the matched directory.","bad_request");
         await db`insert into public.bolt_growth_links(user_id,brand_id,source_url,publishing_domain,submission_id) values (${uid},${id},${publishedUrl},${hostOf(publishedUrl)},${appr.submission_id||null}) on conflict do nothing`;
-        if(env("BOLT_GROWTH_VERIFY_ENABLED")==="true"){
-          try{
-            const vr=await checkLink(uid,id,publishedUrl,false);
-            verifiedPub=vr?.status==="verified";
-          }catch{verifiedPub=false;}
-        }
+        if(env("BOLT_GROWTH_VERIFY_ENABLED")==="true")try{const vr=await checkLink(uid,id,publishedUrl,false);verifiedPub=vr?.status==="verified";}catch{}
       }
-      await db.begin(async tx=>{
-        await tx`update public.bolt_growth_approvals set status=${body.decision},resolution_note=${note},resolved_at=now(),updated_at=now() where id=${approvalId} and user_id=${uid}`;
-        if(appr.submission_id){
-          if(body.decision==="rejected"){
-            await tx`update public.bolt_growth_submissions set status='rejected',last_error=${note||"Rejected by owner."},updated_at=now() where id=${appr.submission_id} and user_id=${uid}`;
-          }else if(publishedUrl){
-            await tx`update public.bolt_growth_submissions set status=${verifiedPub?"published":"editorial_review"},published_url=${publishedUrl},published_at=case when ${verifiedPub} then now() else null end,receipt_id=coalesce(nullif(${receiptId},''),receipt_id),updated_at=now() where id=${appr.submission_id} and user_id=${uid}`;
-          }else if(body.markSubmitted===true){
-            await tx`update public.bolt_growth_submissions set status='submitted',receipt_id=${receiptId},receipt_data=${tx.json({recordedByOwner:true,note})},submitted_at=now(),updated_at=now() where id=${appr.submission_id} and user_id=${uid}`;
-          }else{
-            await tx`update public.bolt_growth_submissions set status='queued',next_retry_at=now(),lease_id=null,lease_until=null,updated_at=now() where id=${appr.submission_id} and user_id=${uid}`;
-          }
+      const disposition=await db.begin(async tx=>{
+        const live=row(await tx`select * from public.bolt_growth_approvals where id=${approvalId} and user_id=${uid} and brand_id=${id} for update`);
+        if(!live||!canResolve(live))throw err("Approval item was already reviewed.","conflict");
+        const sub=await loadSubmission(tx);
+        if(sub?.lease_id&&sub.lease_until&&new Date(sub.lease_until).getTime()>Date.now())throw err("Submission is being processed. Try again later.","conflict");
+        if(sub&&receiptId&&sub.receipt_id&&sub.receipt_id!==receiptId)throw err("A different receipt is already recorded. Reconcile with the directory instead.","conflict");
+        let next=sub?.status||null;
+        if(sub&&body.decision!=="rejected"&&publishedUrl){
+          next=verifiedPub||sub.status==="published"?"published":"editorial_review";
+          await tx`update public.bolt_growth_submissions set status=${next},published_url=${publishedUrl},published_at=case when ${next==="published"} then coalesce(published_at,now()) else null end,receipt_id=coalesce(nullif(${receiptId},''),receipt_id),updated_at=now() where id=${sub.id} and user_id=${uid}`;
+        }else if(sub&&body.decision!=="rejected"&&body.markSubmitted===true&&receiptId&&!sub.receipt_id&&!sub.submitted_at&&!["published","acknowledged","submitted","editorial_review","awaiting_verification"].includes(sub.status)){
+          next="submitted";
+          await tx`update public.bolt_growth_submissions set status='submitted',receipt_id=${receiptId},receipt_data=${tx.json({recordedByOwner:true,note})},submitted_at=now(),updated_at=now() where id=${sub.id} and user_id=${uid}`;
+        }else if(sub){
+          next=approvalNextSubmissionStatus(sub,live,body.decision);
+          if(next!==sub.status)await tx`update public.bolt_growth_submissions set status=${next},updated_at=now() where id=${sub.id} and user_id=${uid} and brand_id=${id}`;
         }
+        await tx`update public.bolt_growth_approvals set status=${body.decision},resolution_note=${note||"Reviewed by owner; approval is not proof of submission or payment."},resolved_at=now(),updated_at=now() where id=${approvalId} and user_id=${uid}`;
+        return next;
       });
-      await logActivity(uid,id,"owner","approval_resolved",`Approval ${body.decision}: ${appr.title}`,{approvalId,decision:body.decision,publishedUrl,markSubmitted:!!body.markSubmitted});
-      return {ok:true,decision:body.decision};
+      await logActivity(uid,id,"owner","approval_resolved",`Approval ${body.decision}: ${appr.title}`,{approvalId,decision:body.decision,publishedUrl,markSubmitted:!!body.markSubmitted,submissionStatus:disposition});
+      return {ok:true,decision:body.decision,submissionStatus:disposition};
     }
     if(action==="growth_email_disconnect"){
       if(!isZeusOnePilot(id,site.website)||body.confirm!==true)throw err("Confirm disconnecting the Zeus One mailbox.","bad_request");

@@ -93,3 +93,7 @@ Namecheap's OAuth registration accepts a loopback callback; its hosted redirect 
 7. Disconnect in the Growth Center to stop polling and delete the active Vault credential; also remove the bootstrap secret and revoke the grant in Namecheap when retiring the integration. A fresh interactive authorization creates a new generation to reconnect. Growth emergency pause stops scheduled mailbox checks.
 
 The one-time consent and authenticated mailbox poll must be performed by the owner; mocked tests do not count as live connection verification. No new paid service is required.
+
+### Approval semantics
+
+Acknowledging a directory message or approving a prepared manual application is not proof of submission, email verification, publication, or payment. Approval-only actions preserve recorded receipt and publication states, keep uncertain delivery blocked, keep listing-fee requests on hold, and retain prepared manual payloads. They do not requeue applications. After approving a free manual application, use its instructions to submit on the directory, then record the genuine confirmation ID or public listing URL. Bolt independently checks the public backlink before reporting publication. A fee request never authorizes Bolt to pay.
