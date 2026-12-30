@@ -1,12 +1,8 @@
 name: Zeus One isolated database pilot
 on:
-  pull_request:
-    paths:
-      - 'supabase/migrations/00[45]*'
-      - 'supabase/functions/bolt-api/growth*.mjs'
-      - 'tests/*growth*'
-      - 'tests/backlink-acquisition.test.mjs'
-      - '.github/workflows/zeus-one-pilot.yml'
+  push:
+    branches:
+      - 'feature/autonomous-backlink-acquisition'
 permissions:
   contents: read
 jobs:
