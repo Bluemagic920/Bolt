@@ -101,6 +101,13 @@ rep("function viewLeads(app){", """function renderBizSearch(){
 }
 function viewLeads(app){""")
 
+# Organic growth is web/owner-only, backed by the metered server API.
+rep('<a href="#results" data-v="results">Results</a>', '<a href="#results" data-v="results">Results</a><a href="#growth" data-v="growth" style="display:none">Growth</a>')
+rep("function refresh(){", open(os.path.join(T, "growth.js")).read()+"\nfunction refresh(){")
+rep("  if(!S.loaded)return;askBolt();", "  if(!S.loaded)return;askBolt();const gn=document.querySelector('nav [data-v=growth]');if(gn)gn.style.display=BOLT.me()?.owner?'flex':'none';")
+rep("  if(S.view==='results')return viewResults(app);", "  if(S.view==='results')return viewResults(app);\n  if(S.view==='growth')return viewGrowth(app);")
+rep("['create','calendar','brands','leads','results','clients'].includes(h)", "['create','calendar','brands','leads','results','clients','growth'].includes(h)")
+
 # 3. start only after sign-in
 rep("route();boot();", "route();BOLT.ready(()=>boot());")
 
