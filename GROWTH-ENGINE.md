@@ -97,3 +97,31 @@ The one-time consent and authenticated mailbox poll must be performed by the own
 ### Approval semantics
 
 Acknowledging a directory message or approving a prepared manual application is not proof of submission, email verification, publication, or payment. Approval-only actions preserve recorded receipt and publication states, keep uncertain delivery blocked, keep listing-fee requests on hold, and retain prepared manual payloads. They do not requeue applications. After approving a free manual application, use its instructions to submit on the directory, then record the genuine confirmation ID or public listing URL. Bolt independently checks the public backlink before reporting publication. A fee request never authorizes Bolt to pay.
+
+## Zeus One AI-search readiness (GEO)
+
+The Growth Center has a separate **AI-search readiness (GEO)** report. It performs
+read-only public checks, not paid AI searches. Only the exact registered Zeus One
+pilot origin and four public GET paths are permitted; redirects and oversized
+responses are refused. The report checks crawler-specific robots rules for
+OAI-SearchBot, Googlebot, Bingbot and PerplexityBot, canonical/index/snippet
+metadata, sitemap inclusion, statically readable product/audience/features,
+pricing/trial indicators, FAQ headings, product and organization JSON-LD, and
+internal pricing links. GPTBot and Google-Extended policy is displayed separately
+for information only. No bot impersonation, training-policy changes, ranking
+guarantees, or claims of actual indexing are made. Temporary/challenge/unreadable
+responses are unknown rather than evidence of missing content.
+
+Run manually via **Check AI readiness** (10-minute cooldown; no paid provider).
+When Zeus One cloud scheduling and autonomous Growth are enabled, the hourly
+worker runs at most one GEO attempt per seven days, skipping ticks doing a full
+paid discovery scan. Emergency pause stops scheduled attempts. The report and
+attempt timestamp occupy independent JSON keys in the existing site's
+`last_result` (no schema change); backlink scans preserve them. Report checks and
+small deterministic canonical/JSON-LD/sitemap proposals are generated
+automatically where supported. Review and download proposals using the existing
+ZIP builder; these are not website writes. Existing robots restrictions, canonical
+values, and noindex are never overwritten. GitHub/hosting write access for
+automatic live repairs remains unconnected; the owner must review and apply
+source changes, then re-check. The report does not replace grounded AI-mention
+samples, search indexing verification, or backlink measurement.

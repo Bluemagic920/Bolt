@@ -1,3 +1,4 @@
+import { auditGeo, GEO_SITE } from "./growth-geo.mjs";
 import { createNamecheapMailbox } from "./growth-namecheap.mjs";
 import {
   PRICE, LIMIT, clean, hostOf, publicHttps, externalSite, makeQueries, opportunityRows,
@@ -24,6 +25,7 @@ const isZeusOnePilot=(id,website)=>id==="zeusone" || hostOf(website)==="zeusone.
 export function createGrowth(db,env,dependencies={}) {
   const providers=dependencies.providers||createProviders(env);
   const verify=dependencies.verify||verifyBacklink;
+  const geoAudit=dependencies.geoAudit||auditGeo;
   const fetcher=dependencies.fetcher||null;
   const resolve=dependencies.resolve;
   const https=dependencies.https;
@@ -143,7 +145,7 @@ export function createGrowth(db,env,dependencies={}) {
           }
         }
         await tx`update public.bolt_growth_runs set state=${state},result=${tx.json(result)},finished_at=now() where user_id=${uid} and brand_id=${id} and id=${runId}`;
-        await tx`update public.bolt_growth_sites set last_scan=now(),last_result=${tx.json(result)},next_run=now()+case when ${state==="complete"} then interval '7 days' else interval '1 day' end,run_id=null,run_until=null where user_id=${uid} and brand_id=${id} and run_id=${runId}`;
+        await tx`update public.bolt_growth_sites set last_scan=now(),last_result=coalesce(last_result,'{}'::jsonb)||${tx.json(result)}::jsonb,next_run=now()+case when ${state==="complete"} then interval '7 days' else interval '1 day' end,run_id=null,run_until=null where user_id=${uid} and brand_id=${id} and run_id=${runId}`;
       });
       const sNow=await settings(uid);
       if(sNow.enabled && sNow.mode==="autonomous" && product?.approved){
@@ -247,6 +249,27 @@ export function createGrowth(db,env,dependencies={}) {
     }
     return {state:result.state,processed:0};
   }
+  async function runGeo(uid,id,scheduled=false) {
+    await owner(uid);
+    const {site}=await enrolled(uid,id);
+    if(id!=="zeusone"||site.website!==GEO_SITE)throw err("AI-search readiness is currently restricted to Zeus One.","bad_request");
+    const attempt=new Date().toISOString(), cutoff=new Date(Date.now()-(scheduled?7*86400000:10*60000)).toISOString();
+    // Atomically claim the report's own cooldown; do not change the backlink scan's lease,
+    // budget, results, or schedule. Manual read-only checks need no paid provider.
+    const claimed=await db`update public.bolt_growth_sites s set last_result=coalesce(last_result,'{}'::jsonb)||${db.json({geoAttempt:attempt})}::jsonb
+      where s.user_id=${uid} and s.brand_id=${id} and s.website=${GEO_SITE}
+        and coalesce(s.last_result->>'geoAttempt','')<${cutoff}
+        and (not ${scheduled} or (s.scheduled and exists(select 1 from public.bolt_growth_settings g where g.user_id=s.user_id and g.enabled and g.mode='autonomous')))
+      returning brand_id`;
+    if(!claimed.length)throw err("Wait ten minutes between manual AI-readiness checks, or enable cloud scheduling.","cooldown");
+    let report;
+    try{report=await geoAudit();}catch{report={version:1,website:GEO_SITE,at:new Date().toISOString(),state:"unavailable",passed:0,review:0,unknown:0,total:0,checks:[],bots:[],training:[],fixes:[]};}
+    const updated=await db`update public.bolt_growth_sites set last_result=coalesce(last_result,'{}'::jsonb)||${db.json({geoReport:report})}::jsonb
+      where user_id=${uid} and brand_id=${id} and website=${GEO_SITE} and last_result->>'geoAttempt'=${attempt} returning brand_id`;
+    if(!updated.length)throw err("A newer audit has started; check the current report.","conflict");
+    await logActivity(uid,id,scheduled?"scheduler":"owner","geo_audit",`AI-search readiness: ${report.state}; ${report.passed} passed, ${report.review} review, ${report.unknown} unknown.`);
+    return report;
+  }
   async function handle(uid,body) {
     await owner(uid); const id=body.brandId, action=body.action;
     if(action==="growth_list")return list(uid,id);
@@ -273,6 +296,7 @@ export function createGrowth(db,env,dependencies={}) {
     }
     const {brand,site}=await enrolled(uid,id);
     if(action==="growth_scan")return scan(uid,id);
+    if(action==="growth_geo_audit")return runGeo(uid,id);
     const source=body.sourceUrl?publicHttps(body.sourceUrl):null;
     if(action==="growth_status"){
       if(!source||!statuses.includes(body.status))throw err("Choose an opportunity and a valid status.","bad_request");
@@ -856,7 +880,15 @@ export function createGrowth(db,env,dependencies={}) {
         }catch{mailState="unavailable";}
       }
     }
-    return {state:"checked",scan:scanState,link:linkState,drafts:draftState,submission:submissionState,mail:mailState,directory:directoryState};
+    let geoState="idle";
+    if(!due){
+      const cutoff=new Date(Date.now()-7*86400000).toISOString();
+      const geoDue=row(await db`select s.user_id,s.brand_id from public.bolt_growth_sites s join public.bolt_growth_settings g using(user_id) join public.bolt_accounts a using(user_id)
+        where a.is_owner and g.enabled and g.mode='autonomous' and s.scheduled and s.brand_id='zeusone' and s.website=${GEO_SITE}
+        and coalesce(s.last_result->>'geoAttempt','')<${cutoff} limit 1`.catch(()=>[]));
+      if(geoDue)try{geoState=(await runGeo(geoDue.user_id,geoDue.brand_id,true)).state;}catch{geoState="unavailable";}
+    }
+    return {state:"checked",scan:scanState,link:linkState,drafts:draftState,submission:submissionState,mail:mailState,directory:directoryState,geo:geoState};
   }
   return {handle,tick,publicError,reserve};
 }

@@ -905,6 +905,9 @@ async function viewGrowth(app){
   const settings=d.settings,site=d.site,m=d.meter,links=d.links||[],ops=d.opportunities||[],drafts=d.drafts||[],runs=d.runs||[];
   const product=d.product||null,subs=d.submissions||[],approvals=d.approvals||[],emailEvents=d.emailEvents||[],activityLogs=d.activityLogs||[],metrics=d.metrics||{};
   const paid=!!(settings.enabled&&d.providers.enabled),ready=!!(paid&&d.providers.search),last=site?.last_result,latest=runs[0];
+  const geoPilot=b.id==='zeusone'&&d.brand.website==='https://zeusone.profitharborai.com/',geo=last?.geoReport;
+  const geoCloud=!!(geoPilot&&site?.scheduled&&settings.enabled&&settings.mode==='autonomous'&&d.providers.enabled);
+  const geoChecks=Array.isArray(geo?.checks)?geo.checks:[],geoFixes=Array.isArray(geo?.fixes)?geo.fixes:[];
   const score=latest?.state==='running'||latest?.state==='unavailable'?null:last?.visibility?.score;
   const total=Number(m.search_mills)+Number(m.draft_mills)+Number(m.visibility_mills),cap=Number(settings.monthly_mills),spendPct=Math.min(100,cap?100*total/cap:0);
   const verified=metrics.verified??links.filter(l=>l.status==='verified').length,lost=metrics.lost??links.filter(l=>l.status==='lost').length;
@@ -943,6 +946,18 @@ async function viewGrowth(app){
       <span class="small muted">Last scan: ${growthDate(site?.last_scan)} · next cloud scan: ${settings.mode==='autonomous'&&site?.scheduled?growthDate(site.next_run):'Off'}.</span>
       <div id="growthMessage" role="status" class="small muted"></div>
     </div>
+
+    ${geoPilot?`<div class="card panel">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">AI-search readiness (GEO)</h2><span class="small muted">Technical checks · no paid AI calls</span></div><button class="btn go" id="growthGeoAudit" ${site?'':'disabled'}>Check AI readiness</button></div>
+      <p class="small" style="margin:0">Checks public content, AI-search crawler rules, indexing, sitemap and structured data. Weekly cloud checks: <b>${geoCloud?'On':'Off'}</b>. This measures readiness, not AI rankings or recommendations.</p>
+      ${geo?`<div class="kpis"><div class="kpi"><b>${esc(geo.passed)}/${esc(geo.total)}</b><span>Checks passed</span></div><div class="kpi"><b>${esc(geo.review)}</b><span>Needs review</span></div><div class="kpi"><b>${esc(geo.unknown)}</b><span>Unavailable</span></div></div>
+      <p class="small muted" style="margin:0">Last report: ${growthDate(geo.at)} · ${esc(geo.state==='complete'?'Checked':geo.state==='partial'?'Partially checked':'Unavailable; do not infer absence')}. ${last?.geoAttempt&&last.geoAttempt>geo.at?'A newer attempt may be in progress.':''}</p>
+      <details ${geo.review||geo.unknown?'open':''}><summary><b>AI-search readiness results &amp; recommended fixes</b></summary><div style="display:grid;gap:8px;margin-top:8px">${geoChecks.map(c=>`<div style="border:1px solid var(--line);padding:9px;border-radius:10px"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>${esc(c.label)}</b><span class="${c.status==='pass'?'okc':c.status==='review'?'warn':'muted'}">${c.status==='pass'?'Passed':c.status==='review'?'Review':'Unknown'}</span></div><p class="small" style="margin:2px 0">${esc(c.evidence)}</p>${c.status!=='pass'&&c.fix?`<p class="small muted" style="margin:2px 0">${esc(c.fix)}</p>`:''}</div>`).join('')}</div></details>
+      <div class="note" style="margin:0"><b>AI-training policy (read only)</b><br>${(geo.training||[]).map(t=>esc(t.agent)+': '+esc(t.status)).join(' · ')||'Not confirmed'}<br><span class="small">Search and training are separate. Bolt does not change crawler permissions, noindex rules or site content.</span></div>
+      ${geoFixes.length?`<details><summary><b>Prepared repair files (${geoFixes.length})</b></summary><p class="small muted">Review before applying to the source website. These are proposed files/snippets, not deployed changes.</p>${geoFixes.map((f,i)=>`<div style="display:grid;gap:6px;margin-bottom:12px"><b>${esc(f.name)}</b><span class="small">${esc(f.description)}</span><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px">${esc(f.content)}</pre><button class="btn sm" data-geo-copy="${i}">Copy repair</button></div>`).join('')}<button class="btn" id="growthGeoDownload">Download repair ZIP</button></details>`:'<p class="small muted">No safe automatic file proposals in this report. Follow any review recommendations above.</p>'}`
+      :'<p class="muted">No report yet. Run the first check, or let the next eligible hourly cloud tick perform it.</p>'}
+      <div id="growthGeoMessage" role="status" class="small muted"></div>
+    </div>`:''}
 
     <div class="card panel">
       <div class="row" style="justify-content:space-between"><h2>Shared monthly budget &amp; mode</h2><b>${growthMoney(total)} of ${growthMoney(cap)}</b></div>
@@ -1060,6 +1075,19 @@ async function viewGrowth(app){
     if(btn)btn.disabled=true;message.textContent='Working…';
     try{const result=await work();if(!alive())return;if(success)toast(success);if(reload)await viewGrowth(app);return result}
     catch(e){if(alive()){message.textContent=e.message||'Could not complete this action.';toast(message.textContent,6000);if(btn)btn.disabled=false}}
+  };
+  const geoButton=app.querySelector('#growthGeoAudit');
+  if(geoButton)geoButton.onclick=async()=>{
+    geoButton.disabled=true;const status=app.querySelector('#growthGeoMessage');status.textContent='Checking public pages…';
+    try{const report=await call('growth_geo_audit');if(!alive())return;toast(report?.state==='unavailable'?'Could not verify the website; report saved.':'AI-search readiness report saved.');await viewGrowth(app);}
+    catch(e){if(alive()){status.textContent=e.message||'AI-search readiness check could not finish.';geoButton.disabled=false;}}
+  };
+  app.querySelectorAll('[data-geo-copy]').forEach(btn=>btn.onclick=()=>copy(geoFixes[+btn.dataset.geoCopy]?.content||''));
+  const geoDownload=app.querySelector('#growthGeoDownload');
+  if(geoDownload)geoDownload.onclick=()=>{
+    const files=Object.fromEntries(geoFixes.filter(f=>['homepage-canonical.html','software-application.html','sitemap.xml'].includes(f.name)).map(f=>[f.name,f.content]));
+    files['READ-ME.txt']='Zeus One AI-search readiness repair proposals. Review before editing source files. No changes have been applied.\n\n'+geoFixes.map(f=>f.name+': '+f.description).join('\n');
+    saveBlob(makeZip(files),'zeus-one-geo-repairs.zip');
   };
   app.querySelector('#growthSaveSettings').onclick=e=>{
     const enabled=app.querySelector('#growthEnabled').checked,mode=app.querySelector('#growthMode').value,dollars=Number(app.querySelector('#growthCap').value),monthlyMills=Math.round(dollars*1000);
