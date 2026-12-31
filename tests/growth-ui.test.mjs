@@ -22,10 +22,10 @@ function appMock(){
  };
 }
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function harness({owner=true,data=fixture()}={}){
- const app=appMock(),actions=[],messages=[],brand={id:"zeusone",name:"Zeus One",keywords:["bookkeeping software"]};
+function harness({owner=true,data=fixture(),brandId="zeusone"}={}){
+ const app=appMock(),actions=[],messages=[],brand={id:brandId,name:"Zeus One",keywords:["bookkeeping software"]};
  const context=vm.createContext({URL,Date,Number,Math,Array,Object,String,JSON,console,esc,S:{view:"growth"},brand:()=>brand,isWeb:()=>true,
-  BOLT:{me:()=>({owner}),api:async p=>{actions.push(p);if(p.action==="growth_list")return data;if(p.action==="growth_settings"){data.settings={enabled:p.enabled,mode:p.mode,monthly_mills:p.monthlyMills};return data.settings}throw Error("unexpected API action")}},
+  BOLT:{me:()=>({owner}),api:async p=>{actions.push(p);if(p.action==="growth_list")return data;if(p.action==="growth_geo_audit"){const report={version:1,at:"2026-12-31T00:00:00.000Z",state:"partial",passed:1,review:1,unknown:1,total:3,checks:[{label:"Crawler <script>bad()</script>",status:"review",evidence:"Needs review",fix:"Check robots policy"}],training:[{agent:"GPTBot",status:"blocked"}],fixes:[]};data.site.last_result={geoReport:report};return report}if(p.action==="growth_settings"){data.settings={enabled:p.enabled,mode:p.mode,monthly_mills:p.monthlyMills};return data.settings}throw Error("unexpected API action")}},
   mascot:()=>"",toast:m=>messages.push(m),copy:()=>{},slug:s=>s,go:()=>{},window:{confirm:()=>true}
  });
  vm.runInContext(code+"\nthis.show=viewGrowth;",context);
@@ -42,4 +42,12 @@ test("non-owner view makes no API call",async()=>{
 test("UI escapes untrusted result markup and unsafe URL",async()=>{
  const data=fixture();data.opportunities=[{source_url:"javascript:alert(1)",title:"<img src=x onerror=alert(1)>",kind:"editorial",snippet:"<script>bad()</script>",status:"discovered"}];
  const h=harness({data});await h.render();assert.ok(!h.app.innerHTML.includes('href="javascript:'));assert.ok(!h.app.innerHTML.includes("<script>bad()"));assert.ok(h.app.innerHTML.includes("&lt;img"));
+});
+
+test("GEO pilot renders a manual check, reports evidence safely, separates training and never appears for other brands",async()=>{
+ const h=harness();await h.render();assert.match(h.app.innerHTML,/AI-search readiness/);
+ const button=h.app.querySelector("#growthGeoAudit");assert.equal(button.disabled,false);await button.onclick();assert.ok(h.actions.some(x=>x.action==="growth_geo_audit"));
+ assert.match(h.app.innerHTML,/Checks passed/);assert.match(h.app.innerHTML,/GPTBot: blocked/);assert.match(h.app.innerHTML,/&lt;script&gt;bad/);
+ assert.ok(!h.app.innerHTML.includes("<script>bad()"));
+ const other=harness({brandId:"another"});await other.render();assert.equal(other.app.querySelector("#growthGeoAudit"),null);
 });
