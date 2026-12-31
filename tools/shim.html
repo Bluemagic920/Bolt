@@ -131,6 +131,11 @@ window.BOLT = (() => {
         <label>Buffer API key<input type="password" id="bufKeyIn" autocomplete="off" placeholder="Paste your Buffer API key"></label>
         <button class="go" type="submit">Save</button><div class="msg" id="setMsg" role="status"></div>
         <div class="links"><a href="#" id="setClose">Close</a><a href="#" id="setRemove">Remove key</a></div>
+        ${me && me.owner ? `<hr style="border:0;border-top:2px solid var(--line);margin:4px 0">
+        <label>PostTitan API key<input type="password" id="ptKeyIn" autocomplete="off" placeholder="Paste your PostTitan API key"></label>
+        <span class="muted" style="font-size:14px">In PostTitan, open <a href="https://posttitan.profitharborai.com/integrations" target="_blank" rel="noopener">Integrations → API keys</a>, create a key and name the program Bolt.</span>
+        <button class="go" type="button" id="ptKeySave">Connect PostTitan</button><div class="msg" id="ptKeyMsg" role="status"></div>
+        <div class="links" id="ptKeyOff"><a href="#">Disconnect PostTitan</a></div>` : ''}
         <hr style="border:0;border-top:2px solid var(--line);margin:4px 0">
         <label style="display:flex;gap:10px;align-items:flex-start;font-weight:700"><input type="checkbox" id="alertsIn" style="width:22px;height:22px;margin-top:2px;flex:none"> <span>Email me alerts<br><span class="muted" style="font-weight:500;font-size:14px">When posts are waiting for my OK, and 2 days before my free trial ends.</span></span></label></form>`;
       document.body.appendChild(m);
@@ -141,10 +146,20 @@ window.BOLT = (() => {
       m.querySelector('form').onsubmit = e => { e.preventDefault(); const k = m.querySelector('#bufKeyIn').value.trim(); if (!k) { msg.textContent = 'Paste your key first.'; return; } save(k); };
       m.querySelector('#setClose').onclick = e => { e.preventDefault(); m.hidden = true; };
       m.querySelector('#setRemove').onclick = e => { e.preventDefault(); save(''); };
+      if (m.querySelector('#ptKeySave')) {
+        const pm = m.querySelector('#ptKeyMsg'), pb = m.querySelector('#ptKeySave'), pi = m.querySelector('#ptKeyIn');
+        const setPT = async key => { pb.disabled = true; pm.textContent = key ? 'Checking with PostTitan…' : '';
+          try { await api({ action: 'pt_set_key', key }); me.posttitan = !!key; pi.value = ''; pm.textContent = key ? 'Connected. Now choose each brand’s accounts in Brands → PostTitan.' : 'Disconnected. Posts already in PostTitan stay there.'; setTimeout(() => location.reload(), 1800); }
+          catch (e) { pm.textContent = e.message || 'Could not save.'; pb.disabled = false; } };
+        pb.onclick = () => { const k = pi.value.trim(); if (!k) { pm.textContent = 'Paste your key first.'; return; } setPT(k); };
+        pi.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); pb.click(); } };
+        m.querySelector('#ptKeyOff a').onclick = e => { e.preventDefault(); setPT(''); };
+      }
       m.querySelector('#alertsIn').onchange = async e => { const on = e.target.checked;
         try { await api({ action: 'set_alerts', on }); if (me) me.alerts = on; msg.textContent = on ? 'Alerts are on.' : 'Alerts are off.'; }
         catch (x) { e.target.checked = !on; msg.textContent = x.message || 'Could not save.'; } };
     }
+    if (m.querySelector('#ptKeyMsg')) { m.querySelector('#ptKeyMsg').textContent = me.posttitan ? 'PostTitan is connected.' : ''; m.querySelector('#ptKeyOff').hidden = !me.posttitan; }
     m.querySelector('#alertsIn').checked = !me || me.alerts !== false;
     m.querySelector('#setMsg').textContent = me && me.buffer ? 'Buffer is connected. Paste a new key to replace it.' : '';
     m.hidden = false;

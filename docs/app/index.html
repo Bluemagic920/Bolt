@@ -288,6 +288,11 @@ window.BOLT = (() => {
         <label>Buffer API key<input type="password" id="bufKeyIn" autocomplete="off" placeholder="Paste your Buffer API key"></label>
         <button class="go" type="submit">Save</button><div class="msg" id="setMsg" role="status"></div>
         <div class="links"><a href="#" id="setClose">Close</a><a href="#" id="setRemove">Remove key</a></div>
+        ${me && me.owner ? `<hr style="border:0;border-top:2px solid var(--line);margin:4px 0">
+        <label>PostTitan API key<input type="password" id="ptKeyIn" autocomplete="off" placeholder="Paste your PostTitan API key"></label>
+        <span class="muted" style="font-size:14px">In PostTitan, open <a href="https://posttitan.profitharborai.com/integrations" target="_blank" rel="noopener">Integrations → API keys</a>, create a key and name the program Bolt.</span>
+        <button class="go" type="button" id="ptKeySave">Connect PostTitan</button><div class="msg" id="ptKeyMsg" role="status"></div>
+        <div class="links" id="ptKeyOff"><a href="#">Disconnect PostTitan</a></div>` : ''}
         <hr style="border:0;border-top:2px solid var(--line);margin:4px 0">
         <label style="display:flex;gap:10px;align-items:flex-start;font-weight:700"><input type="checkbox" id="alertsIn" style="width:22px;height:22px;margin-top:2px;flex:none"> <span>Email me alerts<br><span class="muted" style="font-weight:500;font-size:14px">When posts are waiting for my OK, and 2 days before my free trial ends.</span></span></label></form>`;
       document.body.appendChild(m);
@@ -298,10 +303,20 @@ window.BOLT = (() => {
       m.querySelector('form').onsubmit = e => { e.preventDefault(); const k = m.querySelector('#bufKeyIn').value.trim(); if (!k) { msg.textContent = 'Paste your key first.'; return; } save(k); };
       m.querySelector('#setClose').onclick = e => { e.preventDefault(); m.hidden = true; };
       m.querySelector('#setRemove').onclick = e => { e.preventDefault(); save(''); };
+      if (m.querySelector('#ptKeySave')) {
+        const pm = m.querySelector('#ptKeyMsg'), pb = m.querySelector('#ptKeySave'), pi = m.querySelector('#ptKeyIn');
+        const setPT = async key => { pb.disabled = true; pm.textContent = key ? 'Checking with PostTitan…' : '';
+          try { await api({ action: 'pt_set_key', key }); me.posttitan = !!key; pi.value = ''; pm.textContent = key ? 'Connected. Now choose each brand’s accounts in Brands → PostTitan.' : 'Disconnected. Posts already in PostTitan stay there.'; setTimeout(() => location.reload(), 1800); }
+          catch (e) { pm.textContent = e.message || 'Could not save.'; pb.disabled = false; } };
+        pb.onclick = () => { const k = pi.value.trim(); if (!k) { pm.textContent = 'Paste your key first.'; return; } setPT(k); };
+        pi.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); pb.click(); } };
+        m.querySelector('#ptKeyOff a').onclick = e => { e.preventDefault(); setPT(''); };
+      }
       m.querySelector('#alertsIn').onchange = async e => { const on = e.target.checked;
         try { await api({ action: 'set_alerts', on }); if (me) me.alerts = on; msg.textContent = on ? 'Alerts are on.' : 'Alerts are off.'; }
         catch (x) { e.target.checked = !on; msg.textContent = x.message || 'Could not save.'; } };
     }
+    if (m.querySelector('#ptKeyMsg')) { m.querySelector('#ptKeyMsg').textContent = me.posttitan ? 'PostTitan is connected.' : ''; m.querySelector('#ptKeyOff').hidden = !me.posttitan; }
     m.querySelector('#alertsIn').checked = !me || me.alerts !== false;
     m.querySelector('#setMsg').textContent = me && me.buffer ? 'Buffer is connected. Paste a new key to replace it.' : '';
     m.hidden = false;
@@ -593,12 +608,13 @@ async function sendToBuffer(p,b){
   const res=payloadOf(await K.mcp.callTool('Buffer','create_post',input,{cache:false}));const bid=res&&(res.id||(res.post&&res.post.id));
   await put('posts',{...p,status:'scheduled',bufferId:bid||'',mediaUrl:saved.url,sentAt:Date.now()});
 }
-async function unsend(p){if(p.bufferId){try{await K.mcp.callTool('Buffer','delete_post',{postId:p.bufferId},{cache:false})}catch(e){if(e.code!=='tool_error')throw e}}}
+async function unsend(p){if(p.ptId||p.ptTry||ptLive(p).ptTry)return ptRemove(p);if(p.bufferId){try{await K.mcp.callTool('Buffer','delete_post',{postId:p.bufferId},{cache:false})}catch(e){if(e.code!=='tool_error')throw e}}}
 async function syncBuffer(manual,extra){
   if(S.syncing)return;S.syncing=true;
   try{
-    await bufferInit();const today=ymd(new Date());let free=BUF.limit-S.posts.filter(p=>p.status==='scheduled'&&p.date>=today).length;
-    const pool=extra?[...S.posts.filter(p=>p.id!==extra.id),extra]:S.posts;const queue=pool.filter(p=>p.status==='approved'&&p.date>=today).sort((a,c)=>(a.date+a.time).localeCompare(c.date+c.time));
+    if(await ptSync(extra))return;
+    await bufferInit();const today=ymd(new Date());let free=BUF.limit-S.posts.filter(p=>p.status==='scheduled'&&!p.ptId&&p.date>=today).length;
+    const pool=extra?[...S.posts.filter(p=>p.id!==extra.id),extra]:S.posts;const queue=pool.filter(p=>p.status==='approved'&&!ptHolds(p)&&p.date>=today).sort((a,c)=>(a.date+a.time).localeCompare(c.date+c.time));
     let sent=0,noChan=0;const errs=[];
     for(const p of queue){if(free<=0)break;const b=S.brands.find(x=>x.id===p.brandId);if(!b)continue;if(!chanFor(b,p.platform)){noChan++;continue}
       try{toast(`Sending to Buffer… ${sent+1}`,60000);await sendToBuffer(p,b);sent++;free--}catch(e){errs.push(bufMsg(e));if(e&&['needs_reauth','server_not_connected','not_in_manifest'].includes(e.code))break}}
@@ -614,7 +630,127 @@ async function importPending(){
     const cur=S.brands.find(x=>x.id===b.id)||b;await put('brands',{...cur,logo,pendingImages:left});toast(`Added ${n} image${n===1?'':'s'} to ${b.name}${left.length?` (${left.length} still to fetch; reason: ${grabImage.err||'unknown'})`:''}`,left.length?20000:4000)}}
   finally{S.importing=false}
 }
-function autoSync(){importPending();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&p.date>=ymd(new Date())&&((S.brands.find(b=>b.id===p.brandId)||{}).mode==='auto'||p.clientStatus==='approved')))syncBuffer(false)}
+function autoSync(){importPending();ptAutoSync();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&!ptHolds(p)&&p.date>=ymd(new Date())&&((S.brands.find(b=>b.id===p.brandId)||{}).mode==='auto'||p.clientStatus==='approved')))syncBuffer(false)}
+
+/* ---------- PostTitan (website, owner only for now) ---------- */
+// A brand's b.pt = {brandId, acc:{Facebook:'account id',…}, auto}. A post's ptTry means "PostTitan may have this one":
+// it is saved before anything is sent, and Buffer never touches such a post, so nothing can go out twice.
+const PT={setup:null,at:0},PT_CLEAR={ptId:'',ptTry:0,ptStatus:'',ptUrl:'',ptProblem:'',ptDraft:false};
+const PT_KIND={Facebook:'facebook',Instagram:'instagram',LinkedIn:'linkedin',TikTok:'tiktok'};
+const PT_SAYS={draft:'Saved as a draft in PostTitan',queued:'Scheduled in PostTitan',confirming:'PostTitan is publishing it',checking:'PostTitan is checking it',your_turn:'Ready for you to post in PostTitan',published:'Published',failed:'Not published',missed:'Missed its time',uncertain:'PostTitan could not confirm it. Please look',removed:'No longer in PostTitan'};
+const PT_BAD=['failed','missed','uncertain','your_turn','removed'],PT_SURE=['bad_request','forbidden','no_plan','session_expired'];
+const PT_SITE='https://posttitan.profitharborai.com';
+const ptOn=()=>{const m=BOLT.me();return !!(m&&m.owner&&m.posttitan)};
+const ptMsg=e=>e&&(e.friendly||e.message)||'PostTitan: something went wrong';
+const ptBrandOf=p=>S.brands.find(b=>b.id===p.brandId);
+const ptAcc=(b,platform)=>b&&b.pt&&b.pt.acc&&b.pt.acc[platform]||null;
+const ptAuto=p=>{const b=ptBrandOf(p);return !!(ptOn()&&b&&b.pt&&b.pt.auto&&ptAcc(b,p.platform))};
+const ptHolds=p=>!!p.ptTry||ptAuto(p);
+// An open post window holds an older copy, so what PostTitan knows always comes from the saved post.
+const ptLive=p=>{const now=S.posts.find(x=>x.id===p.id)||{},o={};for(const k of Object.keys(PT_CLEAR))if(now[k]!==undefined)o[k]=now[k];return o};
+const ptKey=p=>'post:'+p.id;
+const ptZone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'America/Phoenix';
+const ptLabel=p=>(PT_SAYS[p.ptStatus]||'Sent to PostTitan')+(p.ptProblem?': '+p.ptProblem:'');
+async function ptLoad(force){if(!PT.setup||force)PT.setup=await BOLT.api({action:'pt_setup'});return PT.setup}
+const ptFirstLink=t=>{const m=String(t||'').match(/https?:\/\/[^\s<>"')]+/);if(!m)return '';const u=m[0].replace(/[.,!?;:]+$/,'');try{return new URL(u).href&&u}catch{return ''}};
+function ptMark(p,r){const a=(r.accounts||[])[0]||{};return {...p,status:'scheduled',ptId:r.id,ptTry:0,ptStatus:a.status||r.state||'',ptUrl:a.url||'',ptProblem:a.problem||'',ptDraft:r.state==='draft',bufferId:''}}
+
+async function ptSend(p,b){
+  const acc=ptAcc(b,p.platform);if(!acc)throw {friendly:PT_KIND[p.platform]?`Pick which ${p.platform} account ${b.name} uses in PostTitan (Brands → PostTitan).`:`PostTitan can’t post to ${p.platform} yet.`};
+  const {me}=await ptLoad();const cv=document.createElement('canvas');await paint(cv,b,gFix(p.graphic,b),p.platform==='Instagram'?'portrait':'square');
+  const text=[p.caption,(p.hashtags||[]).join(' ')].filter(Boolean).join('\n\n');const before=p.ptTry||0;
+  await put('posts',{...p,ptTry:Date.now()});
+  try{
+    const r=await BOLT.api({action:'pt_send',key:ptKey(p),text,link:ptFirstLink(text),accounts:[acc],brandId:b.pt.brandId||'',at:p.now?'':`${p.date}T${p.time||'10:00'}`,tz:ptZone(),now:!!p.now&&me.permission==='publish',draft:me.permission!=='publish',
+      imageB64:cv.toDataURL('image/jpeg',.88).split(',')[1],width:cv.width,height:cv.height,alt:(p.graphic&&p.graphic.headline)||b.name});
+    const np={...ptMark(p,r),sentAt:Date.now()};delete np.now;await put('posts',np);return np;
+  }catch(e){
+    const sure=e&&e.code!=='posttitan_unknown'&&(String(e.code||'').startsWith('posttitan')||PT_SURE.includes(e.code));
+    if(sure&&!before){const np={...p};delete np.ptTry;await put('posts',np)}
+    throw e;
+  }
+}
+const ptSentText=np=>np.ptDraft?'Saved as a draft in PostTitan. Schedule it there.':PT.setup&&!PT.setup.me.publishing_on?'Sent to PostTitan. Publishing is off there, so it will wait.':'Sent to PostTitan.';
+async function ptRemove(p0){
+  const p={...p0,...ptLive(p0)};
+  try{await BOLT.api({action:'pt_remove',id:p.ptId||'',key:ptKey(p)})}
+  catch(e){throw {friendly:ptMsg(e)}}
+}
+/** Sends every approved post that belongs to PostTitan. Never throws, so Buffer carries on without it. Returns true when nothing is left for Buffer. */
+async function ptSync(extra,brandId){
+  if(!ptOn())return false;const today=ymd(new Date());const pool=extra?[...S.posts.filter(p=>p.id!==extra.id),extra]:S.posts;const ready=pool.filter(p=>p.status==='approved'&&p.date>=today);
+  const mine=ready.filter(p=>ptHolds(p)||(brandId&&p.brandId===brandId&&ptAcc(ptBrandOf(p),p.platform))).sort((a,c)=>(a.date+a.time).localeCompare(c.date+c.time));
+  let sent=0,last=null,bad='',left=0;
+  for(const p of mine){const b=ptBrandOf(p);if(!b)continue;
+    if(new Date(`${p.date}T${p.time||'10:00'}`)<Date.now()&&!p.ptTry){left++;continue}
+    try{toast(`Sending to PostTitan… ${sent+1}`,60000);last=await ptSend(p,b);sent++}catch(e){bad=bad||ptMsg(e);if(['posttitan_down','posttitan_unknown','posttitan_key','posttitan_missing','posttitan_busy'].includes(e&&e.code))break}}
+  const say=[sent===1?ptSentText(last):sent?`${sent} posts sent to PostTitan`:'',left?`${left} passed ${left>1?'their':'its'} time. Pick a later time`:'',bad].filter(Boolean).join(' · ');if(say)toast(say,8000);
+  return mine.length>0&&mine.length===ready.length;
+}
+/** Asks PostTitan what happened to the posts it has. */
+async function ptRefresh(force){
+  if(!ptOn()||(!force&&Date.now()-PT.at<60000))return;PT.at=Date.now();
+  const list=S.posts.filter(p=>p.ptId&&p.ptStatus!=='published'&&p.ptStatus!=='removed'&&Date.parse(p.date)>Date.now()-30*864e5);
+  try{for(let i=0;i<list.length;i+=100){const part=list.slice(i,i+100),got=new Map((await BOLT.api({action:'pt_status',ids:part.map(p=>p.ptId)})).map(r=>[r.id,r]));
+    for(const old of part){const p=S.posts.find(x=>x.id===old.id);if(!p||p.ptId!==old.ptId)continue;const r=got.get(p.ptId),np=r?ptMark(p,r):{...p,ptStatus:'removed',ptProblem:''};
+      if(['ptStatus','ptUrl','ptProblem','ptDraft'].some(k=>(np[k]||'')!==(p[k]||'')))await put('posts',np)}}}
+  catch(e){if(force)toast(ptMsg(e),7000)}
+}
+async function ptOnly(brandId){if(S.syncing)return;S.syncing=true;try{await ptSync(null,brandId)}finally{S.syncing=false}}
+function ptAutoSync(){if(!ptOn())return;ptRefresh();if(S.posts.some(p=>p.status==='approved'&&p.date>=ymd(new Date())&&ptHolds(p)))ptOnly()}
+
+/* the button and status on one post */
+const ptButton=p=>ptOn()&&p.status!=='scheduled'&&PT_KIND[p.platform]?'<button class="btn" id="ptBtn">Publish to PostTitan</button>':'';
+const ptNote=p=>p.ptTry&&p.status!=='scheduled'?'<p class="small warn" style="margin:0">PostTitan did not confirm this post, so it may already have it. Tap Publish to PostTitan to check and finish.</p>':p.ptUrl&&/^https:\/\//.test(p.ptUrl)?`<p class="small" style="margin:0"><a href="${esc(p.ptUrl)}" target="_blank" rel="noopener">See the published post</a></p>`:p.ptId?`<p class="small" style="margin:0"><a href="${PT_SITE}/queue" target="_blank" rel="noopener">Open PostTitan</a></p>`:'';
+function ptWire(p,b,collect,close){
+  const x=$('#ptBtn');if(!x)return;
+  x.onclick=async()=>{const np={...collect(),status:'approved'};if(!ptAcc(b,np.platform)){toast(`Pick which ${np.platform} account ${b.name} uses first.`,6000);S.openPT=true;close();S.cur=b.id;go('brands');return}
+    if(!np.date||new Date(`${np.date}T${np.time||'10:00'}`)<Date.now()){toast('That time has already passed. Pick a later time.',7000);return}
+    x.disabled=true;toast('Sending to PostTitan…',60000);try{toast(ptSentText(await ptSend(np,b)),7000);close()}catch(e){toast(ptMsg(e),9000);x.disabled=false;if(ptLive(p).ptTry)close()}};
+}
+const ptSendBtn=(b,ready)=>{const n=ptOn()?ready.filter(p=>!ptHolds(p)&&ptAcc(b,p.platform)).length:0;return n?`<button class="btn sm" id="sendPT">Send ${n} to PostTitan</button>`:''};
+
+/* which PostTitan brand and accounts each Bolt brand uses */
+const ptHost=u=>{try{return new URL(/^https?:/.test(u)?u:'https://'+u).hostname.replace(/^www\./,'')}catch{return ''}};
+function renderPT(b){
+  const box=$('#ptBox');if(!box)return;const m=BOLT.me();if(!m||!m.owner){box.closest('details').remove();return}
+  if(!m.posttitan){box.innerHTML='<p class="small muted" style="margin:0">PostTitan schedules and publishes to your Facebook, Instagram, LinkedIn and TikTok accounts. Connect it once, then choose the accounts each brand uses.</p><div><button class="btn" id="ptConnect">Connect PostTitan</button></div>';$('#ptConnect').onclick=()=>BOLT.openSettings();return}
+  if(!PT.setup){box.innerHTML='<p class="small muted" style="margin:0">Loading your PostTitan accounts…</p>';ptLoad().then(()=>{if($('#ptBox')===box)renderPT(b)}).catch(e=>{box.innerHTML=`<p class="small warn" style="margin:0">${esc(ptMsg(e))}</p><div><button class="btn" id="ptAgain">Try again</button></div>`;$('#ptAgain').onclick=()=>renderPT(b)});return}
+  const {me,accounts,brands}=PT.setup,cur=b.pt||{},host=ptHost(b.url||''),guess=cur.brandId||(brands.find(x=>host&&ptHost(x.website||'')===host)||brands.find(x=>x.name.toLowerCase()===String(b.name).toLowerCase())||{}).id||'';
+  box.innerHTML=`<p class="small muted" style="margin:0">Connected to ${esc(me.organization)}.${me.permission==='publish'?'':' This key makes drafts only, so you schedule each post in PostTitan.'}${me.publishing_on?'':' Publishing is off in PostTitan, so posts will wait there.'}</p>
+  <label>Brand in PostTitan<select id="ptBrand"><option value="">No brand</option>${brands.map(x=>`<option value="${esc(x.id)}" ${x.id===guess?'selected':''}>${esc(x.name)}</option>`).join('')}${brands.some(x=>x.name.toLowerCase()===String(b.name).toLowerCase())?'':`<option value="__new">Add ${esc(b.name)} to PostTitan</option>`}</select></label>
+  ${accounts.length?`<div class="f2">${Object.entries(PT_KIND).map(([n,k])=>{const l=accounts.filter(a=>a.platform===k);return `<label>${n}<select data-pta="${n}"><option value="">${l.length?`Don’t send ${n} posts`:'No account in PostTitan'}</option>${l.map(a=>`<option value="${esc(a.id)}" ${a.id===(cur.acc||{})[n]?'selected':''}>${esc(a.name)}${a.status==='connected'?'':' (sign in again)'}</option>`).join('')}</select></label>`}).join('')}</div>`:`<div class="note">PostTitan has no social accounts yet. Connect them at <a href="${PT_SITE}/accounts" target="_blank" rel="noopener">PostTitan → Social accounts</a>, then tap Refresh.</div>`}
+  <label style="display:flex;gap:10px;align-items:flex-start;font-weight:700"><input type="checkbox" id="ptAutoIn" ${cur.auto?'checked':''} style="width:22px;min-height:22px;margin-top:2px;flex:none"><span>Send approved posts to PostTitan automatically<br><span class="small muted" style="font-weight:500">For the accounts chosen above. These posts no longer go to Buffer.${b.mode==='auto'?' This brand approves posts for you, so new posts will be sent without a check.':''}</span></span></label>
+  <div class="row"><button class="btn go" id="ptSave">Save PostTitan choices</button><button class="btn" id="ptRef">Refresh</button></div>`;
+  $('#ptRef').onclick=async e=>{e.target.disabled=true;try{await ptLoad(true);renderPT(b)}catch(x){toast(ptMsg(x),7000);e.target.disabled=false}};
+  $('#ptSave').onclick=async e=>{e.target.disabled=true;S.openPT=true;
+    try{let id=$('#ptBrand').value;if(id==='__new'){id=(await BOLT.api({action:'pt_add_brand',name:b.name,website:b.url?(/^https:/.test(b.url)?b.url:'https://'+String(b.url).replace(/^https?:\/\//,'')):''})).id;await ptLoad(true)}
+      const acc={};box.querySelectorAll('[data-pta]').forEach(x=>{if(x.value)acc[x.dataset.pta]=x.value});const auto=$('#ptAutoIn').checked;
+      if(auto&&!Object.keys(acc).length){toast('Choose at least one account first.');e.target.disabled=false;return}
+      await put('brands',{...(S.brands.find(x=>x.id===b.id)||b),pt:{brandId:id,acc,auto}});toast('PostTitan choices saved');if(auto)ptOnly()}
+    catch(x){toast(ptMsg(x),7000);e.target.disabled=false}};
+}
+
+/* a finished article: one draft with its title, summary, link and cover */
+function ptArticle(el,b,a){
+  if(!el||!ptOn())return;const link=a.wp&&a.wp.link&&a.wp.status==='publish'?a.wp.link:'';const accs=Object.entries((b.pt&&b.pt.acc)||{});
+  el.innerHTML=`<div class="row" style="border-top:2px solid var(--line);padding-top:12px"><button class="btn sm" data-ptart>${a.pt?'Update the draft in PostTitan':'Send to PostTitan'}</button><span class="small muted" role="status">${a.pt?'Sent as a draft. Finish it in PostTitan.':!accs.length?'Choose this brand’s accounts in Brands → PostTitan first.':link?'Makes a draft post with the title, summary, link and cover.':'The article isn’t live yet, so the draft will have no link.'}</span></div>`;
+  const btn=el.querySelector('[data-ptart]');btn.disabled=!accs.length;
+  btn.onclick=async()=>{btn.disabled=true;try{await wpSave(b,a);const cv=document.createElement('canvas');await paint(cv,b,gFix({headline:a.title,sub:'',cta:'',template:'statement'},b),'square');
+    const r=await BOLT.api({action:'pt_send',key:'article:'+a.savedId,text:[a.title,a.metaDescription||''].filter(Boolean).join('\n\n'),link,linkTitle:a.title,accounts:accs.map(x=>x[1]),brandId:b.pt.brandId||'',tz:ptZone(),draft:true,imageB64:cv.toDataURL('image/jpeg',.88).split(',')[1],width:cv.width,height:cv.height,alt:a.title});
+    a.pt=r.id;await wpSave(b,a);toast('Draft saved in PostTitan. Check it there, then schedule it.',7000);ptArticle(el,b,a)}catch(e){toast(ptMsg(e),8000);btn.disabled=false}};
+}
+
+/* a finished video */
+async function ptSendVideo(p,b,v,platform){
+  const acc=ptAcc(b,platform);if(!acc)throw {friendly:`Pick which ${platform} account ${b.name} uses in PostTitan (Brands → PostTitan).`};
+  if(v.ext!=='mp4')throw {friendly:'PostTitan needs an MP4 video. Make it in Chrome or Edge.'};
+  const {me}=await ptLoad(),at=`${p.date||ymd(new Date())}T${p.time||'10:00'}`,past=!(new Date(at)>Date.now());
+  if(past&&!p.now)throw {friendly:'That time has already passed. Pick a later time on the post, or tick Post it now.'};
+  v.key=v.key||(p.id||rid())+':'+platform;const url=v.url||(v.url=await uploadVideo(v));
+  const r=await BOLT.api({action:'pt_send',key:'video:'+v.key,text:[p.caption,(p.hashtags||[]).join(' ')].filter(Boolean).join('\n\n'),link:ptFirstLink(p.caption),accounts:[acc],brandId:b.pt.brandId||'',at:p.now?'':at,tz:ptZone(),now:!!p.now&&me.permission==='publish',draft:me.permission!=='publish',videoUrl:url,width:v.width||1080,height:v.height||1920,seconds:v.seconds||12});
+  return r.started?'PostTitan already published a video for this post, so it was not sent again.':ptSentText({ptDraft:r.state==='draft'});
+}
 
 /* ---------- images ---------- */
 function loadImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('image'));i.src=src})}
@@ -1205,7 +1341,7 @@ function renderTour(){
   const b=brand();const mine=S.posts.filter(p=>p.brandId===b.id);
   const steps=[
     {done:S.brands.length>0,t:'Learn your brand',s:'Bolt read your website and learned your voice and colors.'},
-    {done:!!me.buffer,t:'Connect Buffer',s:'So Bolt can post to your Facebook, Instagram, LinkedIn and more.',a:'Connect',f:()=>BOLT.openSettings()},
+    {done:!!(me.buffer||me.posttitan),t:'Connect Buffer',s:'So Bolt can post to your Facebook, Instagram, LinkedIn and more.',a:'Connect',f:()=>BOLT.openSettings()},
     {done:!!(b.channels&&Object.values(b.channels).some(v=>v&&v!=='none')),t:'Pick your social accounts',s:'Choose which pages this brand posts to.',a:'Choose',f:()=>{S.openChan=true;go('brands')}},
     {done:mine.length>0,t:'Make your first posts',s:'Tap Social posts below. Bolt writes them with images.',a:'Start',f:()=>{S.tool='social';S.results=null;$('#app').dataset.v='';refresh();setTimeout(()=>$('#panel')&&$('#panel').scrollIntoView({behavior:'smooth'}),50)}},
     {done:mine.some(p=>['approved','scheduled','sent'].includes(p.status)),t:'Approve a post',s:'Open the Calendar and tap Approve. It goes out on schedule.',a:'Open calendar',f:()=>go('calendar')}
@@ -1757,11 +1893,11 @@ function renderResults(){
   let html='';let copyAll='';
   if(r.tool==='google'){html=list.map((a,i)=>`<div class="card" style="display:grid;gap:10px"><h3>Ad ${i+1}${a.theme?' · '+esc(a.theme):''}</h3><div><b>Headlines</b>${(a.headlines||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>30?'warn':'muted'}">${h.length}/30</span></div>`).join('')}</div><div><b>Descriptions</b>${(a.descriptions||[]).map(h=>`<div>${esc(h)} <span class="small ${h.length>90?'warn':'muted'}">${h.length}/90</span></div>`).join('')}</div></div>`).join('');copyAll=list.map(a=>'HEADLINES\n'+(a.headlines||[]).join('\n')+'\n\nDESCRIPTIONS\n'+(a.descriptions||[]).join('\n')).join('\n\n---\n\n')}
   if(r.tool==='email'){const em=(d&&d.emails)||[];html=`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(d.name||'Email series')}</h3><button class="btn go sm" id="sendList">Send to my email list</button></div>`+em.map((m,i)=>`<div class="card" style="display:grid;gap:6px"><span class="plat">Email ${i+1} · send on day ${esc(m.sendDay)}</span><b>${esc(m.subject)}</b><span class="small muted">${esc(m.preview)}</span><div class="long">${esc(m.body)}</div><div><button class="btn sm" data-copy="${i}">Copy this email</button></div></div>`).join('');copyAll=em.map(m=>`Subject: ${m.subject}\nPreview: ${m.preview}\n\n${m.body}`).join('\n\n---\n\n')}
-  if(r.tool==='blog'){const arts=d.articles||[d];html=arts.map((a,i)=>{const m=a.metaDescription||'';return `<div class="card" style="display:grid;gap:10px">${arts.length>1?`<span class="plat">Article ${i+1} of ${arts.length}</span>`:''}<h2>${esc(a.title)}</h2><div class="small"><b>Google description</b> <span class="${m.length>155?'warn':'muted'}">${m.length}/155</span><br>${esc(m)}</div><div class="small"><b>Page address:</b> /${esc(a.slug)} · <b>Main keyword:</b> ${esc(a.primaryKeyword)}</div><details${arts.length>1?'':' open'}><summary>Read the article</summary><div class="long">${esc(a.body)}</div></details><div class="row"><button class="btn sm" data-week="${i}">Make a week of posts from this</button><span class="small muted">5 posts, 1 video post and 1 email</span></div><div data-wp="${i}"></div></div>`}).join('');copyAll=arts.map(a=>`# ${a.title}\n\n${a.body}`).join('\n\n---\n\n')}
+  if(r.tool==='blog'){const arts=d.articles||[d];html=arts.map((a,i)=>{const m=a.metaDescription||'';return `<div class="card" style="display:grid;gap:10px">${arts.length>1?`<span class="plat">Article ${i+1} of ${arts.length}</span>`:''}<h2>${esc(a.title)}</h2><div class="small"><b>Google description</b> <span class="${m.length>155?'warn':'muted'}">${m.length}/155</span><br>${esc(m)}</div><div class="small"><b>Page address:</b> /${esc(a.slug)} · <b>Main keyword:</b> ${esc(a.primaryKeyword)}</div><details${arts.length>1?'':' open'}><summary>Read the article</summary><div class="long">${esc(a.body)}</div></details><div class="row"><button class="btn sm" data-week="${i}">Make a week of posts from this</button><span class="small muted">5 posts, 1 video post and 1 email</span></div><div data-wp="${i}"></div><div data-pt="${i}"></div></div>`}).join('');copyAll=arts.map(a=>`# ${a.title}\n\n${a.body}`).join('\n\n---\n\n')}
   out.innerHTML=`<div class="row" style="justify-content:space-between;margin:8px 0 12px"><h2>Ready</h2><div class="row"><button class="btn" id="copyAll">Copy all</button><button class="btn" id="saveIt">Save</button></div></div><div style="display:grid;gap:14px">${html}</div>`;
   $('#copyAll').onclick=()=>copy(copyAll);
   if(r.tool==='blog'){const arts0=d.articles||[d];out.querySelectorAll('[data-week]').forEach(x=>x.onclick=()=>weekFromArticle(b,arts0[+x.dataset.week],x));}
-  if(r.tool==='blog'){const arts=d.articles||[d];arts.forEach((a,i)=>wpBox(out.querySelector(`[data-wp="${i}"]`),b,a,i,arts.length));
+  if(r.tool==='blog'){const arts=d.articles||[d];arts.forEach((a,i)=>{wpBox(out.querySelector(`[data-wp="${i}"]`),b,a,i,arts.length);ptArticle(out.querySelector(`[data-pt="${i}"]`),b,a)});
     if(arts.length>1&&isWeb()){const all=document.createElement('button');all.className='btn go';all.textContent=`Schedule all ${arts.length} (one a week)`;$('#copyAll').parentNode.prepend(all);
       all.onclick=async()=>{await sitesLoad();if(!siteFor(b))return toast('Connect your website first (Brands → Your website).',6000);all.disabled=true;let ok=0;
         for(let i=0;i<arts.length;i++){if(arts[i].wp&&arts[i].wp.id){ok++;continue}all.textContent=`Scheduling ${i+1} of ${arts.length}…`;const el=out.querySelector(`[data-wp="${i}"]`);if(el&&el._schedule&&await el._schedule())ok++}
@@ -1800,12 +1936,12 @@ async function planMonth(){
 function viewCal(app){
   const b=brand();const m=S.month,y=m.getFullYear(),mo=m.getMonth();const first=new Date(y,mo,1),n=new Date(y,mo+1,0).getDate();const today=ymd(new Date());
   const posts=S.posts.filter(p=>p.brandId===b.id);const inMonth=posts.filter(p=>p.date&&p.date.startsWith(`${y}-${String(mo+1).padStart(2,'0')}`));
-  const need=inMonth.filter(p=>p.status==='draft').length;const ready=posts.filter(p=>p.status==='approved'&&p.date>=today).length;
+  const need=inMonth.filter(p=>p.status==='draft').length;const okd=posts.filter(p=>p.status==='approved'&&p.date>=today),ready=okd.filter(p=>!ptHolds(p)).length;ptRefresh();
   let cells='';for(let i=0;i<first.getDay();i++)cells+='<div class="day empty off"></div>';
-  for(let dd=1;dd<=n;dd++){const k=ymd(new Date(y,mo,dd));const ps=posts.filter(p=>p.date===k);cells+=`<div class="day ${k===today?'today':''} ${k<today?'off':''} ${ps.length?'':'empty'}"><span class="n">${new Date(y,mo,dd).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span>${ps.map(p=>`<button class="pc ${esc(p.status)}" data-p="${esc(p.id)}"><b>${esc(p.platform)}</b>${p.clientStatus==='approved'?' <span class="cl ok" title="Your client approved this">✓ client</span>':p.clientStatus==='changes'?' <span class="cl ch" title="Your client asked for a change">client note</span>':''}<br>${esc((p.hook||p.caption||'').slice(0,60))}</button>`).join('')}</div>`}
+  for(let dd=1;dd<=n;dd++){const k=ymd(new Date(y,mo,dd));const ps=posts.filter(p=>p.date===k);cells+=`<div class="day ${k===today?'today':''} ${k<today?'off':''} ${ps.length?'':'empty'}"><span class="n">${new Date(y,mo,dd).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</span>${ps.map(p=>`<button class="pc ${esc(p.status)}"${PT_BAD.includes(p.ptStatus)?' style="outline:2px solid var(--warn)"':''} data-p="${esc(p.id)}"><b>${esc(p.platform)}</b>${p.clientStatus==='approved'?' <span class="cl ok" title="Your client approved this">✓ client</span>':p.clientStatus==='changes'?' <span class="cl ch" title="Your client asked for a change">client note</span>':''}<br>${esc((p.hook||p.caption||'').slice(0,60))}</button>`).join('')}</div>`}
   app.innerHTML=`<section style="display:grid;gap:12px"><div class="row" style="justify-content:space-between"><h1>${first.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h1><div class="row"><button class="btn sm" id="prev" aria-label="Previous month">←</button><button class="btn sm" id="next" aria-label="Next month">→</button><button class="btn go" id="planBtn">Plan my month</button></div></div>
-  <div class="row" style="justify-content:space-between"><div class="legend"><span>Needs your OK</span><span class="a">Approved</span><span class="s">Scheduled in Buffer</span></div><div class="row">${need?`<button class="btn sm" id="approveAll">Approve all ${need} this month</button>`:''}${ready?`<button class="btn sm" id="sendBuf">Send ${ready} to Buffer</button>`:''}</div></div>
-  <p class="small muted" style="margin:0">${esc(b.name)} is set to <b>${b.mode==='auto'?'post automatically':'wait for your approval'}</b>. Approved posts are sent to Buffer, which publishes them at the scheduled time.</p>
+  <div class="row" style="justify-content:space-between"><div class="legend"><span>Needs your OK</span><span class="a">Approved</span><span class="s">Scheduled${ptOn()?'':' in Buffer'}</span></div><div class="row">${need?`<button class="btn sm" id="approveAll">Approve all ${need} this month</button>`:''}${ready?`<button class="btn sm" id="sendBuf">Send ${ready} to Buffer</button>`:''}${ptSendBtn(b,okd)}</div></div>
+  <p class="small muted" style="margin:0">${esc(b.name)} is set to <b>${b.mode==='auto'?'post automatically':'wait for your approval'}</b>. Approved posts are sent to ${ptOn()&&b.pt&&b.pt.auto?'PostTitan (or Buffer, for accounts PostTitan doesn’t have)':'Buffer'}, which publishes them at the scheduled time.</p>
   <div class="cal">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(x=>`<div class="dh">${x}</div>`).join('')}${cells}</div>
   ${posts.length?'':'<div class="note">Nothing planned yet. Tap “Plan my month” and I’ll fill the next 30 days.</div>'}
   <div class="card" id="comingBox" style="display:grid;gap:10px"></div></section>`;
@@ -1813,6 +1949,7 @@ function viewCal(app){
   $('#prev').onclick=()=>{S.month=new Date(y,mo-1,1);refresh()};$('#next').onclick=()=>{S.month=new Date(y,mo+1,1);refresh()};
   $('#planBtn').onclick=()=>{S.tool='month';go('create')};
   $('#approveAll')&&($('#approveAll').onclick=async e=>{e.target.disabled=true;for(const p of inMonth.filter(p=>p.status==='draft'))await put('posts',{...p,status:'approved'});toast('All approved');syncBuffer(true)});
+  $('#sendPT')&&($('#sendPT').onclick=e=>{e.target.disabled=true;ptOnly(b.id).then(()=>refresh())});
   $('#sendBuf')&&($('#sendBuf').onclick=e=>{e.target.disabled=true;syncBuffer(true)});
   app.querySelectorAll('[data-p]').forEach(x=>x.onclick=()=>openPost(S.posts.find(p=>p.id===x.dataset.p)));
 }
@@ -1970,11 +2107,12 @@ function openVideo(p,b){
     const url=URL.createObjectURL(v.blob);msg.textContent=v.ext==='mp4'?'Done!':'Done! (This browser saves .webm; for the best upload, use Chrome or Edge.)';
     stage.innerHTML=`<video src="${url}" controls playsinline style="width:100%;max-height:60vh;border-radius:14px;background:#000"></video>
     <div class="row"><button class="go" id="vDl">Download video</button><button class="btn" id="vAgain">Make another version</button></div>
-    <div class="row"><select id="vPl">${vplat.map(x=>`<option ${x===p.platform?'selected':''}>${x}</option>`).join('')}</select><button class="btn" id="vBuf">Send to Buffer</button></div>
+    <div class="row"><select id="vPl">${vplat.map(x=>`<option ${x===p.platform?'selected':''}>${x}</option>`).join('')}</select><button class="btn" id="vBuf">Send to Buffer</button>${ptOn()?'<button class="btn" id="vPT">Send to PostTitan</button>':''}</div>
     <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="vNow"> Post it now instead of at the scheduled time</label>
     <p class="small muted" style="margin:0">Send to Buffer schedules it for ${esc(p.date||'the next open slot')} at ${esc(p.time||'10:00')} (from the post’s “When to post”) as a Reel on the account you pick.</p>`;
     stage.querySelector('#vDl').onclick=()=>{const a=document.createElement('a');a.href=url;a.download=`${slug(b.name)}-${p.date||'video'}.${v.ext}`;document.body.appendChild(a);a.click();a.remove()};
     stage.querySelector('#vAgain').onclick=make;
+    stage.querySelector('#vPT')&&(stage.querySelector('#vPT').onclick=async e=>{e.target.disabled=true;msg.textContent='Uploading and sending to PostTitan…';try{msg.textContent=await ptSendVideo({...p,now:stage.querySelector('#vNow').checked},b,v,stage.querySelector('#vPl').value);toast(msg.textContent,7000)}catch(x){msg.textContent=ptMsg(x);e.target.disabled=false}});
     stage.querySelector('#vBuf').onclick=async e=>{e.target.disabled=true;msg.textContent='Uploading and sending to Buffer…';const pl=stage.querySelector('#vPl').value;try{const r=await sendVideoToBuffer({...p,now:stage.querySelector('#vNow').checked},b,v,pl);const d=r.when?new Date(r.when):null;msg.textContent=d?`Scheduled in Buffer as a ${pl} Reel for ${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} at ${d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}.`:`Sent to ${pl} now.`;toast(msg.textContent,7000);if(p.id)try{await put('posts',{...p,videoUrl:r.url,videoSent:Date.now()})}catch{}}catch(x){msg.textContent=x.friendly||x.message||'Could not send.';e.target.disabled=false}};
   };
   box.querySelector('#vMake').onclick=make;
@@ -1990,9 +2128,9 @@ function openPost(p,onDesign){
   <div style="display:grid;gap:12px;align-content:start"><div class="row" style="justify-content:space-between"><h2>${esc(p.platform||'Post')}</h2><button class="btn sm" id="closeBtn">Close</button></div>
   ${saved?`<div class="card" style="padding:12px;display:grid;gap:8px;border:2px solid var(--line)"><b>When to post</b><div class="f2"><label>Date<input type="date" id="pd" min="${ymd(new Date())}" value="${esc(p.date||'')}"></label><label>Time<input type="time" id="pt" value="${esc(p.time||'10:00')}"></label></div><span class="small muted">Your local time. Approve schedules it for this date and time, or tap Post now to publish right away.</span></div><label>Platform<select id="pp">${PLATFORMS.map(x=>`<option ${x===p.platform?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
   <label>Caption<textarea id="pc" rows="9">${esc(p.caption)}</textarea></label><label>Hashtags<input id="ph" value="${esc((p.hashtags||[]).join(' '))}"></label>
-  ${saved?`<p style="margin:0">Status: <b class="${p.status==='draft'?'warn':'okc'}">${{draft:'Needs your OK',approved:'Approved, waiting to send',scheduled:p.date<ymd(new Date())?'Posted by Buffer':'Scheduled in Buffer'}[p.status]||esc(p.status)}</b></p>`:''}
+  ${saved?`<p style="margin:0">Status: <b class="${p.status==='draft'?'warn':'okc'}">${{draft:'Needs your OK',approved:'Approved, waiting to send',scheduled:p.ptId?esc(ptLabel(p)):p.date<ymd(new Date())?'Posted by Buffer':'Scheduled in Buffer'}[p.status]||esc(p.status)}</b></p>${ptNote(p)}`:''}
   ${saved&&p.clientStatus==='changes'?`<div class="note" style="background:#FFF0C7;border-color:#F3D27A;margin:0"><b>Your client asked for a change:</b> “${esc(p.clientNote||'')}”<br><span class="small">Make the change, then tap Approve. The note clears and the client page updates.</span></div>`:saved&&p.clientStatus==='approved'?'<p class="small okc" style="margin:0"><b>Your client approved this post.</b></p>':''}
-  <div class="row">${saved?(p.status==='scheduled'?'<button class="btn go" id="resBtn">Update in Buffer</button><button class="btn" id="unBtn">Pull it back</button>':`<button class="btn go" id="apBtn">${p.status==='approved'?'Save':'Approve & schedule'}</button><button class="btn" id="nowBtn">Post now</button>${p.status==='approved'?'<button class="btn" id="unBtn">Hold it</button>':''}`):'<button class="btn go" id="useBtn">Use this design</button>'}<button class="btn" id="cpBtn">Copy caption</button>${saved?'<button class="btn" id="rmBtn">Delete</button>':''}</div></div>`;
+  <div class="row">${saved?(p.status==='scheduled'?'<button class="btn go" id="resBtn">Update in '+(p.ptId?'PostTitan':'Buffer')+'</button><button class="btn" id="unBtn">Pull it back</button>':`<button class="btn go" id="apBtn">${p.status==='approved'?'Save':'Approve & schedule'}</button><button class="btn" id="nowBtn">Post now</button>${p.status==='approved'?'<button class="btn" id="unBtn">Hold it</button>':''}`):'<button class="btn go" id="useBtn">Use this design</button>'}${saved?ptButton(p):''}<button class="btn" id="cpBtn">Copy caption</button>${saved?'<button class="btn" id="rmBtn">Delete</button>':''}</div></div>`;
   $('#modal').classList.add('open');const cv=$('#pv');const redraw=()=>paint(cv,b,g,size);redraw();
   sheet.querySelectorAll('[data-sz]').forEach(x=>x.onclick=()=>{size=x.dataset.sz;sheet.querySelectorAll('[data-sz]').forEach(y=>y.classList.toggle('on',y===x));redraw()});
   $('#tplBtn').onclick=()=>{const opts=TEMPLATES.filter(t=>(g.imageId||!['photo','split','asis'].includes(t))&&(t!=='review'||g.stars));g.template=opts[(opts.indexOf(g.template)+1)%opts.length];redraw()};
@@ -2002,14 +2140,15 @@ function openPost(p,onDesign){
   $('#genBtn').onclick=async e=>{const btn=e.target,note=$('#genNote');btn.disabled=true;try{const id=await generateImage(b,g,$('#pc').value,size,t=>note.textContent=t);g.imageId=id;if(['asis','statement','tips','question'].includes(g.template))g.template='showcase';note.textContent='Done. Tap again for another version.';redraw()}catch(x){note.textContent=x&&x.code?(x.code in {not_granted:1,rate_limited:1,invalid_json:1,refused:1}?sampleMsg(x):mcpMsg(x)):'Image failed: '+((x&&x.message)||'unknown error')}finally{btn.disabled=false}};
   $('#cpBtn').onclick=()=>copy($('#pc').value+'\n\n'+$('#ph').value);
   const close=()=>$('#modal').classList.remove('open');$('#closeBtn').onclick=close;
-  const collect=()=>({...p,caption:$('#pc').value,hashtags:$('#ph').value.split(/\s+/).filter(Boolean),graphic:g,...(saved?{date:$('#pd').value,time:$('#pt').value,platform:$('#pp').value}:{})});
+  const collect=()=>({...p,...ptLive(p),caption:$('#pc').value,hashtags:$('#ph').value.split(/\s+/).filter(Boolean),graphic:g,...(saved?{date:$('#pd').value,time:$('#pt').value,platform:$('#pp').value}:{})});
   $('#vidBtn').onclick=()=>openVideo({...collect(),graphic:g},b);
+  ptWire(p,b,collect,close);
   $('#useBtn')&&($('#useBtn').onclick=()=>{onDesign&&onDesign(g);close()});
-  $('#nowBtn')&&($('#nowBtn').onclick=async e=>{e.target.disabled=true;const d=new Date();const np={...collect(),status:'approved',date:ymd(d),time:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),now:true};try{await put('posts',np);toast('Posting now…',60000);await sendToBuffer(np,b);toast(`Sent to ${np.platform} now. It will appear in a minute or two.`,7000);close()}catch(x){toast(bufMsg(x),8000);e.target.disabled=false}});
-  $('#apBtn')&&($('#apBtn').onclick=async()=>{const c0=collect();if(c0.date&&new Date(`${c0.date}T${c0.time||'10:00'}`).getTime()<Date.now()+2*60000){toast('That time has already passed. Pick a later time, or tap Post now.',7000);return}const np={...c0,status:'approved'};if(np.clientStatus==='changes'){np.clientStatus='';np.clientNote=''}if(JSON.stringify(np.graphic)!==JSON.stringify(p.graphic))delete np.previewUrl;await put('posts',np);toast('Approved. Sending to Buffer…');close();syncBuffer(false,np)});
-  $('#unBtn')&&($('#unBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'draft',bufferId:''});toast('On hold');close()}catch(x){toast(bufMsg(x));e.target.disabled=false}});
-  $('#resBtn')&&($('#resBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'approved',bufferId:''});close();syncBuffer(true)}catch(x){toast(bufMsg(x));e.target.disabled=false}});
-  $('#rmBtn')&&($('#rmBtn').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent=p.status==='scheduled'?'Tap again: also removes it from Buffer':'Tap again to delete';return}try{if(p.status==='scheduled')await unsend(p);await del('posts',p.id);close()}catch(x){toast(bufMsg(x))}});
+  $('#nowBtn')&&($('#nowBtn').onclick=async e=>{e.target.disabled=true;const d=new Date();const np={...collect(),status:'approved',date:ymd(d),time:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),now:true};try{await put('posts',np);toast('Posting now…',60000);if(ptHolds(np)){toast(ptSentText(await ptSend(np,b)),7000)}else{await sendToBuffer(np,b);toast(`Sent to ${np.platform} now. It will appear in a minute or two.`,7000)}close()}catch(x){toast(bufMsg(x),8000);e.target.disabled=false}});
+  $('#apBtn')&&($('#apBtn').onclick=async()=>{const c0=collect();if(c0.date&&new Date(`${c0.date}T${c0.time||'10:00'}`).getTime()<Date.now()+2*60000){toast('That time has already passed. Pick a later time, or tap Post now.',7000);return}const np={...c0,status:'approved'};if(np.clientStatus==='changes'){np.clientStatus='';np.clientNote=''}if(JSON.stringify(np.graphic)!==JSON.stringify(p.graphic))delete np.previewUrl;await put('posts',np);toast(ptHolds(np)?'Approved. Sending to PostTitan…':'Approved. Sending to Buffer…');close();syncBuffer(false,np)});
+  $('#unBtn')&&($('#unBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);await put('posts',{...collect(),status:'draft',bufferId:'',...PT_CLEAR});toast('On hold');close()}catch(x){toast(bufMsg(x));e.target.disabled=false}});
+  $('#resBtn')&&($('#resBtn').onclick=async e=>{e.target.disabled=true;try{await unsend(p);const viaPT=!!p.ptId,np={...collect(),status:'approved',bufferId:'',...PT_CLEAR};await put('posts',np);if(viaPT){toast('Sending to PostTitan…',60000);toast(ptSentText(await ptSend(np,b)),7000);close();return}close();syncBuffer(true)}catch(x){toast(bufMsg(x));e.target.disabled=false}});
+  $('#rmBtn')&&($('#rmBtn').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent=p.status==='scheduled'?`Tap again: also removes it from ${p.ptId?'PostTitan':'Buffer'}`:'Tap again to delete';return}try{if(p.status==='scheduled'||ptLive(p).ptTry)await unsend(p);await del('posts',p.id);close()}catch(x){toast(bufMsg(x))}});
 }
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')$('#modal').classList.remove('open')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').classList.remove('open')});
@@ -2035,6 +2174,7 @@ function viewBrands(app){
   <div class="card" style="display:grid;gap:6px"><h2>${esc(b.name)}</h2>
   <details open><summary>How posts go out</summary><div class="choice"><button data-mode="review" class="${b.mode!=='auto'?'on':''}"><b>Let me approve each post</b>Posts wait until you tap Approve.</button><button data-mode="auto" class="${b.mode==='auto'?'on':''}"><b>Post automatically</b>Approved for you; you can still edit or hold any post.</button></div></details>
   <details ${S.openChan?'open':''}><summary>Social accounts (Buffer)</summary><div id="chanBox" style="display:grid;gap:10px"></div></details>
+  <details ${S.openPT?'open':''}><summary>PostTitan</summary><div id="ptBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openSite?'open':''}><summary>Your website (blog posts)</summary><div id="siteBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openList?'open':''}><summary>Email list</summary><div id="listBox" style="display:grid;gap:10px"></div></details>
   <details><summary>Your agency branding</summary><div id="agBox" style="display:grid;gap:10px"></div></details>
@@ -2054,7 +2194,7 @@ function viewBrands(app){
     <div class="f2"><label>Heading font (Google Fonts name)<input data-f="fonts.heading" value="${esc(b.fonts?.heading)}"></label><label>Body font<input data-f="fonts.body" value="${esc(b.fonts?.body)}"></label></div>
     <div class="row"><button class="btn go" id="saveB">Save changes</button><span id="bs" class="small muted"></span></div></div></details>
   <details><summary>Remove this brand</summary><p class="small muted">Deletes the brand, its photos and its planned posts.</p><button class="btn" id="delB">Delete ${esc(b.name)}</button></details></div></section>`;
-  renderChannels(b);renderSite(b);renderShare(b);renderList(b);renderAgency();
+  renderChannels(b);renderPT(b);renderSite(b);renderShare(b);renderList(b);renderAgency();
   app.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>{S.cur=x.dataset.b;localSet('cur',S.cur);refresh()});
   $('#addB').onclick=()=>{S.onboard={stage:'start'};refresh()};
   app.querySelectorAll('[data-mode]').forEach(x=>x.onclick=()=>put('brands',{...b,mode:x.dataset.mode}).then(()=>toast('Saved')));

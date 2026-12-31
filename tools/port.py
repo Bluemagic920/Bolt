@@ -45,7 +45,7 @@ rep("function viewCreate(app){", """function renderTour(){
   const b=brand();const mine=S.posts.filter(p=>p.brandId===b.id);
   const steps=[
     {done:S.brands.length>0,t:'Learn your brand',s:'Bolt read your website and learned your voice and colors.'},
-    {done:!!me.buffer,t:'Connect Buffer',s:'So Bolt can post to your Facebook, Instagram, LinkedIn and more.',a:'Connect',f:()=>BOLT.openSettings()},
+    {done:!!(me.buffer||me.posttitan),t:'Connect Buffer',s:'So Bolt can post to your Facebook, Instagram, LinkedIn and more.',a:'Connect',f:()=>BOLT.openSettings()},
     {done:!!(b.channels&&Object.values(b.channels).some(v=>v&&v!=='none')),t:'Pick your social accounts',s:'Choose which pages this brand posts to.',a:'Choose',f:()=>{S.openChan=true;go('brands')}},
     {done:mine.length>0,t:'Make your first posts',s:'Tap Social posts below. Bolt writes them with images.',a:'Start',f:()=>{S.tool='social';S.results=null;$('#app').dataset.v='';refresh();setTimeout(()=>$('#panel')&&$('#panel').scrollIntoView({behavior:'smooth'}),50)}},
     {done:mine.some(p=>['approved','scheduled','sent'].includes(p.status)),t:'Approve a post',s:'Open the Calendar and tap Approve. It goes out on schedule.',a:'Open calendar',f:()=>go('calendar')}
@@ -72,7 +72,7 @@ rep("""  $('#useBtn')&&($('#useBtn').onclick=""", """  $('#vidBtn').onclick=()=>
 # clear "When to post" controls, Post now, and exact confirmations (website)
 rep("""${saved?`<div class="f2"><label>Date<input type="date" id="pd" value="${esc(p.date||'')}"></label><label>Time<input type="time" id="pt" value="${esc(p.time||'10:00')}"></label></div>""", """${saved?`<div class="card" style="padding:12px;display:grid;gap:8px;border:2px solid var(--line)"><b>When to post</b><div class="f2"><label>Date<input type="date" id="pd" min="${ymd(new Date())}" value="${esc(p.date||'')}"></label><label>Time<input type="time" id="pt" value="${esc(p.time||'10:00')}"></label></div><span class="small muted">Your local time. Approve schedules it for this date and time, or tap Post now to publish right away.</span></div>""")
 rep("""`<button class="btn go" id="apBtn">${p.status==='approved'?'Save':'Approve'}</button>""", """`<button class="btn go" id="apBtn">${p.status==='approved'?'Save':'Approve & schedule'}</button><button class="btn" id="nowBtn">Post now</button>""")
-rep("""  $('#apBtn')&&($('#apBtn').onclick=async()=>{const np={...collect(),status:'approved'};""", """  $('#nowBtn')&&($('#nowBtn').onclick=async e=>{e.target.disabled=true;const d=new Date();const np={...collect(),status:'approved',date:ymd(d),time:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),now:true};try{await put('posts',np);toast('Posting now…',60000);await sendToBuffer(np,b);toast(`Sent to ${np.platform} now. It will appear in a minute or two.`,7000);close()}catch(x){toast(bufMsg(x),8000);e.target.disabled=false}});
+rep("""  $('#apBtn')&&($('#apBtn').onclick=async()=>{const np={...collect(),status:'approved'};""", """  $('#nowBtn')&&($('#nowBtn').onclick=async e=>{e.target.disabled=true;const d=new Date();const np={...collect(),status:'approved',date:ymd(d),time:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),now:true};try{await put('posts',np);toast('Posting now…',60000);if(ptHolds(np)){toast(ptSentText(await ptSend(np,b)),7000)}else{await sendToBuffer(np,b);toast(`Sent to ${np.platform} now. It will appear in a minute or two.`,7000)}close()}catch(x){toast(bufMsg(x),8000);e.target.disabled=false}});
   $('#apBtn')&&($('#apBtn').onclick=async()=>{const c0=collect();if(c0.date&&new Date(`${c0.date}T${c0.time||'10:00'}`).getTime()<Date.now()+2*60000){toast('That time has already passed. Pick a later time, or tap Post now.',7000);return}const np={...c0,status:'approved'};""")
 rep("""const input={channelId:ch,schedulingType:'automatic',text,assets:[{image:{url:saved.url,metadata:{altText:(p.graphic&&p.graphic.headline)||b.name}}}],mode:future?'customScheduled':'addToQueue'};
   if(future)input.dueAt=when;""", """const input={channelId:ch,schedulingType:'automatic',text,assets:[{image:{url:saved.url,metadata:{altText:(p.graphic&&p.graphic.headline)||b.name}}}],mode:p.now?'shareNow':future?'customScheduled':'addToQueue'};
@@ -107,6 +107,36 @@ rep("function refresh(){", open(os.path.join(T, "growth.js")).read()+"\nfunction
 rep("  if(!S.loaded)return;askBolt();", "  if(!S.loaded)return;askBolt();const gn=document.querySelector('nav [data-v=growth]');if(gn)gn.style.display=BOLT.me()?.owner?'flex':'none';")
 rep("  if(S.view==='results')return viewResults(app);", "  if(S.view==='results')return viewResults(app);\n  if(S.view==='growth')return viewGrowth(app);")
 rep("['create','calendar','brands','leads','results','clients'].includes(h)", "['create','calendar','brands','leads','results','clients','growth'].includes(h)")
+
+
+# PostTitan (website, owner only for now): see tools/posttitan.js
+rep("/* ---------- images ---------- */", open(os.path.join(T, 'posttitan.js')).read() + "\n/* ---------- images ---------- */")
+rep("if(S.syncing)return;S.syncing=true;\n  try{\n    await bufferInit();", "if(S.syncing)return;S.syncing=true;\n  try{\n    if(await ptSync(extra))return;\n    await bufferInit();")
+rep("S.posts.filter(p=>p.status==='scheduled'&&p.date>=today).length;", "S.posts.filter(p=>p.status==='scheduled'&&!p.ptId&&p.date>=today).length;")
+rep("const queue=pool.filter(p=>p.status==='approved'&&p.date>=today)", "const queue=pool.filter(p=>p.status==='approved'&&!ptHolds(p)&&p.date>=today)")
+rep("function autoSync(){importPending();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&", "function autoSync(){importPending();ptAutoSync();if(localGet('bufok')&&S.posts.some(p=>p.status==='approved'&&!ptHolds(p)&&")
+rep("const collect=()=>({...p,caption:", "const collect=()=>({...p,...ptLive(p),caption:")
+rep("async function unsend(p){", "async function unsend(p){if(p.ptId||p.ptTry||ptLive(p).ptTry)return ptRemove(p);")
+rep("await put('posts',{...collect(),status:'draft',bufferId:''})", "await put('posts',{...collect(),status:'draft',bufferId:'',...PT_CLEAR})")
+rep("await put('posts',{...collect(),status:'approved',bufferId:''});close();syncBuffer(true)", "const viaPT=!!p.ptId,np={...collect(),status:'approved',bufferId:'',...PT_CLEAR};await put('posts',np);if(viaPT){toast('Sending to PostTitan…',60000);toast(ptSentText(await ptSend(np,b)),7000);close();return}close();syncBuffer(true)")
+rep("if(p.status==='scheduled')await unsend(p);await del", "if(p.status==='scheduled'||ptLive(p).ptTry)await unsend(p);await del")
+rep("p.status==='scheduled'?'Tap again: also removes it from Buffer'", "p.status==='scheduled'?`Tap again: also removes it from ${p.ptId?'PostTitan':'Buffer'}`")
+rep("scheduled:p.date<ymd(new Date())?'Posted by Buffer':'Scheduled in Buffer'}[p.status]||esc(p.status)}</b></p>`:''}", "scheduled:p.ptId?esc(ptLabel(p)):p.date<ymd(new Date())?'Posted by Buffer':'Scheduled in Buffer'}[p.status]||esc(p.status)}</b></p>${ptNote(p)}`:''}")
+rep("""<button class="btn go" id="resBtn">Update in Buffer</button>""", """<button class="btn go" id="resBtn">Update in '+(p.ptId?'PostTitan':'Buffer')+'</button>""")
+rep("""<button class="btn" id="cpBtn">Copy caption</button>""", """${saved?ptButton(p):''}<button class="btn" id="cpBtn">Copy caption</button>""")
+rep("  $('#useBtn')&&($('#useBtn').onclick=", "  ptWire(p,b,collect,close);\n  $('#useBtn')&&($('#useBtn').onclick=")
+rep("toast('Approved. Sending to Buffer…');", "toast(ptHolds(np)?'Approved. Sending to PostTitan…':'Approved. Sending to Buffer…');")
+rep("<button class=\"pc ${esc(p.status)}\"", "<button class=\"pc ${esc(p.status)}\"${PT_BAD.includes(p.ptStatus)?' style=\"outline:2px solid var(--warn)\"':''}")
+rep("""<span class="s">Scheduled in Buffer</span>""", """<span class="s">Scheduled${ptOn()?'':' in Buffer'}</span>""")
+rep("""const ready=posts.filter(p=>p.status==='approved'&&p.date>=today).length;""", """const okd=posts.filter(p=>p.status==='approved'&&p.date>=today),ready=okd.filter(p=>!ptHolds(p)).length;ptRefresh();""")
+rep("""Send ${ready} to Buffer</button>`:''}""", """Send ${ready} to Buffer</button>`:''}${ptSendBtn(b,okd)}""")
+rep("Approved posts are sent to Buffer, which publishes them at the scheduled time.", "Approved posts are sent to ${ptOn()&&b.pt&&b.pt.auto?'PostTitan (or Buffer, for accounts PostTitan doesn’t have)':'Buffer'}, which publishes them at the scheduled time.")
+rep("  $('#sendBuf')&&($('#sendBuf').onclick=", "  $('#sendPT')&&($('#sendPT').onclick=e=>{e.target.disabled=true;ptOnly(b.id).then(()=>refresh())});\n  $('#sendBuf')&&($('#sendBuf').onclick=")
+rep("""  <details ${S.openSite?'open':''}><summary>Your website (blog posts)</summary>""", """  <details ${S.openPT?'open':''}><summary>PostTitan</summary><div id="ptBox" style="display:grid;gap:10px"></div></details>
+  <details ${S.openSite?'open':''}><summary>Your website (blog posts)</summary>""")
+rep("renderChannels(b);renderSite(b);", "renderChannels(b);renderPT(b);renderSite(b);")
+rep("""<div data-wp="${i}"></div></div>`}""", """<div data-wp="${i}"></div><div data-pt="${i}"></div></div>`}""")
+rep("arts.forEach((a,i)=>wpBox(out.querySelector(`[data-wp=\"${i}\"]`),b,a,i,arts.length));", "arts.forEach((a,i)=>{wpBox(out.querySelector(`[data-wp=\"${i}\"]`),b,a,i,arts.length);ptArticle(out.querySelector(`[data-pt=\"${i}\"]`),b,a)});")
 
 # 3. start only after sign-in
 rep("route();boot();", "route();BOLT.ready(()=>boot());")

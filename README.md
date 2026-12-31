@@ -24,6 +24,16 @@ Bolt is a ProfitHarbor AI marketing tool. You paste a business website and Bolt 
 - **Find clients:** checks prospects' sites and writes personalized pitch emails and follow-ups
 - **Today's ideas:** daily post, ad and email ideas for each brand
 
+## PostTitan (owner only for now)
+
+Bolt can hand approved posts to [PostTitan](https://posttitan.profitharborai.com), which schedules and publishes them. Bolt keeps working, with Buffer, when PostTitan is off or not connected.
+
+- **Connect:** in PostTitan open Integrations → API keys, create a key for the program "Bolt", and paste it in Bolt's Settings. The key is kept in `bolt_secrets`, which only the server can read.
+- **Choose accounts:** Brands → PostTitan sets the PostTitan brand and accounts for each Bolt brand. "Send approved posts automatically" is off until you turn it on, per brand.
+- **No double posts:** every post carries Bolt's own id, and a post PostTitan may have is never sent to Buffer.
+- **Code:** `supabase/functions/bolt-api/posttitan.mjs` (server), `tools/posttitan.js` (page), `tests/posttitan.test.mjs`. Likes, reach and clicks are not reported yet.
+- **Deploy in this order:** migration `008_posttitan.sql`, then the `bolt-api` function, then `docs/app/index.html`.
+
 ## Deploying the Supabase pieces
 
 1. Apply `supabase/migrations/001_reader.sql`, replacing `<PROJECT_REF>` and `<IMG64_KEY>`.

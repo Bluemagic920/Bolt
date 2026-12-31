@@ -4,10 +4,21 @@
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createGrowth, runGrowthCron } from "./growth.mjs";
+import { createPostTitan } from "./posttitan.mjs";
 
 const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const auth = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
 const growth = createGrowth(db, (name: string) => Deno.env.get(name));
+const posttitan = createPostTitan({
+  base: Deno.env.get("POSTTITAN_URL") || undefined,
+  videoBase: Deno.env.get("SUPABASE_URL") + "/storage/v1/object/public/bolt-media",
+  store: {
+    get: async (uid: string) => (await db`select posttitan_key from public.bolt_secrets where user_id = ${uid}`)[0]?.posttitan_key || null,
+    set: async (uid: string, key: string | null) => { await db`insert into public.bolt_secrets(user_id, posttitan_key, updated_at) values (${uid}, ${key}, now())
+      on conflict (user_id) do update set posttitan_key = excluded.posttitan_key, updated_at = now()`; },
+  },
+});
+const hasPostTitan = async (uid: string) => { try { return !!(await db`select posttitan_key from public.bolt_secrets where user_id = ${uid}`)[0]?.posttitan_key; } catch { return false; } };
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -598,7 +609,7 @@ Deno.serve(async (req) => {
 
     if (body.action === "me") {
       const hasBuffer = !!(await bufferKey(uid));
-      return json({ email: u.user.email, owner: a.is_owner, billing: !!a.stripe_customer, plan: a.is_owner ? "owner" : a.plan, status: a.status, trial_ends: a.trial_ends, active: active(a), usage: { ai: a.ai_posts, images: a.ai_images, limits: a.is_owner ? null : LIMITS[a.plan] || null }, buffer: hasBuffer, alerts: a.alerts !== false });
+      return json({ email: u.user.email, owner: a.is_owner, billing: !!a.stripe_customer, plan: a.is_owner ? "owner" : a.plan, status: a.status, trial_ends: a.trial_ends, active: active(a), usage: { ai: a.ai_posts, images: a.ai_images, limits: a.is_owner ? null : LIMITS[a.plan] || null }, buffer: hasBuffer, posttitan: a.is_owner && await hasPostTitan(uid), alerts: a.alerts !== false });
     }
     if (body.action === "set_alerts") {
       await db`update public.bolt_accounts set alerts = ${!!body.on} where user_id = ${uid}`;
@@ -623,6 +634,13 @@ Deno.serve(async (req) => {
         const status = code === "forbidden" ? 403 : code === "not_found" ? 404 : ["budget", "cooldown", "limit"].includes(code) ? 429 : code === "unavailable" ? 503 : 400;
         return json({ error: { code, message: growth.publicError(e) } }, status);
       }
+    }
+
+    // PostTitan is invitation only for now, so only the owner can connect it.
+    if (String(body.action || "").startsWith("pt_")) {
+      if (!a.is_owner) return json({ error: { code: "forbidden", message: "PostTitan isn't open to customers yet." } }, 403);
+      try { return json({ result: await posttitan.handle(uid, body) }); }
+      catch (e: any) { if (!e?.status) throw e; return json({ error: { code: e.code, message: e.message } }, e.status); }
     }
 
     if (body.action === "ai") {
