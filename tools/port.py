@@ -110,7 +110,7 @@ rep("['create','calendar','brands','leads','results','clients'].includes(h)", "[
 
 
 # PostTitan (website, owner only for now): see tools/posttitan.js
-rep("/* ---------- images ---------- */", open(os.path.join(T, 'posttitan.js')).read() + "\n/* ---------- images ---------- */")
+rep("/* ---------- images ---------- */", open(os.path.join(T, 'posttitan.js')).read() + "\n" + open(os.path.join(T, 'marketing.js')).read() + "\n/* ---------- images ---------- */")
 rep("if(S.syncing)return;S.syncing=true;\n  try{\n    await bufferInit();", "if(S.syncing)return;S.syncing=true;\n  try{\n    if(await ptSync(extra))return;\n    await bufferInit();")
 rep("S.posts.filter(p=>p.status==='scheduled'&&p.date>=today).length;", "S.posts.filter(p=>p.status==='scheduled'&&!p.ptId&&p.date>=today).length;")
 rep("const queue=pool.filter(p=>p.status==='approved'&&p.date>=today)", "const queue=pool.filter(p=>p.status==='approved'&&!ptHolds(p)&&p.date>=today)")
@@ -133,8 +133,9 @@ rep("""Send ${ready} to Buffer</button>`:''}""", """Send ${ready} to Buffer</but
 rep("Approved posts are sent to Buffer, which publishes them at the scheduled time.", "Approved posts are sent to ${ptOn()&&b.pt&&b.pt.auto?'PostTitan (or Buffer, for accounts PostTitan doesn’t have)':'Buffer'}, which publishes them at the scheduled time.")
 rep("  $('#sendBuf')&&($('#sendBuf').onclick=", "  $('#sendPT')&&($('#sendPT').onclick=e=>{e.target.disabled=true;ptOnly(b.id).then(()=>refresh())});\n  $('#sendBuf')&&($('#sendBuf').onclick=")
 rep("""  <details ${S.openSite?'open':''}><summary>Your website (blog posts)</summary>""", """  <details ${S.openPT?'open':''}><summary>PostTitan</summary><div id="ptBox" style="display:grid;gap:10px"></div></details>
+  <details><summary>Marketing Autopilot</summary><div id="marketingBox" style="display:grid;gap:10px"></div></details>
   <details ${S.openSite?'open':''}><summary>Your website (blog posts)</summary>""")
-rep("renderChannels(b);renderSite(b);", "renderChannels(b);renderPT(b);renderSite(b);")
+rep("renderChannels(b);renderSite(b);", "renderChannels(b);renderPT(b);renderMarketing(b);renderSite(b);")
 rep("""<div data-wp="${i}"></div></div>`}""", """<div data-wp="${i}"></div><div data-pt="${i}"></div></div>`}""")
 rep("arts.forEach((a,i)=>wpBox(out.querySelector(`[data-wp=\"${i}\"]`),b,a,i,arts.length));", "arts.forEach((a,i)=>{wpBox(out.querySelector(`[data-wp=\"${i}\"]`),b,a,i,arts.length);ptArticle(out.querySelector(`[data-pt=\"${i}\"]`),b,a)});")
 

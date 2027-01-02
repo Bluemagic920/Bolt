@@ -63,6 +63,33 @@ export function createPostTitan({ store, fetch: go = fetch, base = "https://post
     }
   }
 
+  // Trusted server-only path for the marketing outbox. It never updates an
+  // existing remote post and never replays an ambiguous POST. The same verified
+  // bytes (not a second fetch of a mutable URL) are uploaded.
+  async function sendPrepared(uid, b, media) {
+    const key = await keyOf(uid), ref = refOf(b.key);
+    if (!Array.isArray(b.accounts) || b.accounts.length !== 1 || !UUID.test(b.accounts[0]) ||
+        !UUID.test(b.brandId || "") || !b.at || b.tz !== "America/Phoenix" || b.now || b.draft ||
+        !(media?.bytes instanceof Uint8Array) || !["image/jpeg", "video/mp4"].includes(media.kind)) {
+      throw err("bad_request", "Invalid prepared marketing post.");
+    }
+    const old = await byKey(key, ref);
+    if (old) return seen(old);
+    const params = new URLSearchParams({name:media.kind==="image/jpeg"?"bolt.jpg":"bolt.mp4",
+      width:String(media.width),height:String(media.height)});
+    if(media.kind==="video/mp4")params.set("seconds",String(media.seconds));
+    else params.set("alt",text(media.alt,1000));
+    const uploaded = await call(key, "PUT", "/media?" + params, media.bytes, media.kind);
+    if(!uploaded?.id)throw err("posttitan_unknown", UNSURE, 503);
+    const post = {external_id:ref,text:text(b.text,63206),link:text(b.link,2000),brand_id:b.brandId,
+      media:[uploaded.id],accounts:[{id:b.accounts[0]}],scheduled_for:text(b.at,16),timezone:"America/Phoenix",
+      publish_now:false,draft:false};
+    // At most one create attempt. The outbox reconciles external_id after any
+    // uncertain result; neither Buffer nor a second create is used.
+    try { return seen(await call(key,"POST","/posts",post)); }
+    catch(e){if(e?.code==="posttitan_down")throw err("posttitan_unknown",UNSURE,503);throw e;}
+  }
+
   const actions = {
     async set_key(uid, b) {
       const key = text(b.key, 200);
@@ -89,7 +116,7 @@ export function createPostTitan({ store, fetch: go = fetch, base = "https://post
       await call(key, "DELETE", "/posts/" + id); return { ok: true };
     },
   };
-  return { handle(uid, body) {
+  return { sendPrepared, handle(uid, body) {
     const f = actions[String(body.action || "").replace(/^pt_/, "")];
     if (!f || !Object.hasOwn(actions, String(body.action).slice(3))) throw err("bad_request", "Unknown action.");
     return f(uid, body);
