@@ -5,17 +5,35 @@ import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createGrowth, runGrowthCron } from "./growth.mjs";
 import { createPostTitan } from "./posttitan.mjs";
+import { createMarketing } from "./marketing-autopilot.mjs";
+import { createMarketingStore } from "./marketing-store.mjs";
 
 const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const auth = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!);
 const growth = createGrowth(db, (name: string) => Deno.env.get(name));
-const posttitan = createPostTitan({
+const posttitanOptions = {
   base: Deno.env.get("POSTTITAN_URL") || undefined,
   videoBase: Deno.env.get("SUPABASE_URL") + "/storage/v1/object/public/bolt-media",
   store: {
     get: async (uid: string) => (await db`select posttitan_key from public.bolt_secrets where user_id = ${uid}`)[0]?.posttitan_key || null,
     set: async (uid: string, key: string | null) => { await db`insert into public.bolt_secrets(user_id, posttitan_key, updated_at) values (${uid}, ${key}, now())
       on conflict (user_id) do update set posttitan_key = excluded.posttitan_key, updated_at = now()`; },
+  },
+};
+const posttitan = createPostTitan(posttitanOptions);
+const marketingPublisher = createPostTitan({...posttitanOptions, wait:8000});
+const marketing = createMarketing({
+  store: createMarketingStore(db),
+  publisher: marketingPublisher,
+  enabled: () => Deno.env.get("BOLT_MARKETING_AUTOPILOT_ENABLED") === "true",
+  fetchAsset: async (uid: string, path: string) => {
+    // Core validates the exact uid/UUID file path before entering this handler.
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey || !path.startsWith(uid+"/")) throw { code:"bad_asset" };
+    const storage = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, {auth:{persistSession:false,autoRefreshToken:false}});
+    const {data,error} = await storage.storage.from("bolt-marketing-assets").download(path);
+    if(error || !data || data.size>25*1024*1024) throw {code:"bad_asset"};
+    return new Uint8Array(await data.arrayBuffer());
   },
 });
 const hasPostTitan = async (uid: string) => { try { return !!(await db`select posttitan_key from public.bolt_secrets where user_id = ${uid}`)[0]?.posttitan_key; } catch { return false; } };
@@ -541,6 +559,14 @@ Deno.serve(async (req) => {
       const k = await db`select value from public.bolt_config where key = 'alerts_key'`;
       if (!k[0]?.value || k[0].value !== cronKey) return json({ error: { code: "forbidden", message: "forbidden" } }, 403);
       const cb = await req.clone().json().catch(() => ({}));
+      // Isolated, authenticated marketing cron; it must never run blog,
+      // email-series, backlink or other unrelated work.
+      if (cb.marketingOnly === true) {
+        if (req.method !== "POST") return json({error:{code:"bad_request",message:"POST required."}},405);
+        if (Deno.env.get("BOLT_MARKETING_AUTOPILOT_ENABLED") !== "true") return json({state:"paused",processed:0});
+        try { return json(await marketing.tick()); }
+        catch { console.warn("Bolt marketing tick unavailable"); return json({state:"unavailable"},503); }
+      }
       // A dedicated authenticated Growth request must never wait behind blog/email work.
       if (cb.growthOnly === true) {
         const result = await runGrowthCron(growth, Deno.env.get("BOLT_GROWTH_PAID_ENABLED") === "true");
@@ -624,6 +650,18 @@ Deno.serve(async (req) => {
     }
 
     if (!active(a)) return json({ error: { code: "no_plan", message: "Start your free trial to use Bolt." } }, 402);
+
+    // Owner-only, separately gated autonomous marketing. No Buffer fallback.
+    if (String(body.action || "").startsWith("marketing_")) {
+      if (!a.is_owner) return json({error:{code:"forbidden",message:"Marketing Autopilot is owner only."}},403);
+      try { return json({result:await marketing.handle(uid,body)}); }
+      catch(e:any) {
+        const known = ["forbidden","bad_request","mapping_required","permission_missing","publishing_unavailable","bad_asset","duplicate","collision","paused","stale","posttitan_key","posttitan_missing","posttitan_down","posttitan_busy"];
+        const code=known.includes(e?.code)?e.code:"unavailable";
+        const message=code==="unavailable"?"Marketing Autopilot is unavailable. No new post was sent.":(e?.message||"The operation was blocked.");
+        return json({error:{code,message}},code==="forbidden"?403:code==="unavailable"?503:400);
+      }
+    }
 
     // Owner-only pilot. Keep its metered work separate from legacy marketing quotas.
     if (String(body.action || "").startsWith("growth_")) {
